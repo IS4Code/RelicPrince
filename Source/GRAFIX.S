@@ -440,7 +440,7 @@ ADDPEEL lda PEELIMG+1
  beq :1
 
  do CopyProtect
- ldx purpleflag ;should be 1!
+ ldx purpleflag ;should be 1! PORT: copy protection, dropped
  lda dummy,x
 
  else
@@ -790,6 +790,7 @@ DRAWMSG
  sta OPACITY
  and #%01000000
  beq :1
+* PORT: OPACITY bit 6 = layrsave flag -> m2
  lda OPACITY
  and #%10111111 ;bit 6 set: use layrsave
  sta OPACITY
@@ -1384,6 +1385,7 @@ COPYSCRN
 *
 *-------------------------------
 RND
+* PORT: gameplay randomness: keep the LCG on m256
  lda RNDseed
  asl
  asl
@@ -1824,6 +1826,7 @@ ZERORED
 
 *-------------------------------
 *
+* PORT: MSYS interface -> music player on /dev/waves
 *  Routines to interface with MSYS (Music System II)
 *
 *-------------------------------

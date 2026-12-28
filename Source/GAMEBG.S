@@ -677,7 +677,7 @@ SETUPFLASK
  sta OFFSET
 
  txa
- and #%11100000
+ and #%11100000 ;PORT: potion type field of BlueSpec
  cmp #EmptyPot
  beq :0
  cmp #BoostPot

@@ -1,5 +1,6 @@
  tr on
 * hrparams
+* PORT: hires parameters, see EQ.S zero page
 
 hrtables = $e000
 hrparams = $00

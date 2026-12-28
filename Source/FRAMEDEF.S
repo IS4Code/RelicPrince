@@ -1,4 +1,7 @@
 * framedef
+* PORT: frame data -> C#-decoded fields per frame: image i, table i (Fimage bit 7 + Fsword bits 6-7),
+* PORT: sword frame i (Fsword bits 0-5), dx i, dy i (signed), odd pixel m2, floor check m2, thin m2, foot i (Fcheck)
+* PORT: x positions are 140-wide; altset1/2 and swordtab need the same treatment
 bof = $2800
  tr on ;TABS 15,20,40
  lst off

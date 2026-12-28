@@ -2,6 +2,7 @@
  lst off
 
 * seqdata
+* PORT: entry points -> sequence positions i
 
 fcheckmark = %01000000
 fcentermark = %00011111

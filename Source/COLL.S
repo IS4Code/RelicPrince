@@ -1222,7 +1222,7 @@ CHECKSLICE
 :slice
 ]slice
  lda (BlueSpec),y
- ora #$80
+ ora #$80 ;PORT: slicer BlueSpec bit 7 smeared -> m2
  sta (BlueSpec),y ;set hibit (smear)
 
 :cont lda CharPosn

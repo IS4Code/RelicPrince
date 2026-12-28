@@ -376,7 +376,7 @@ startfall
  beq :rjumpfall
  cmp #81
  bcc :2
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  bcc :hdropfall
 :2 cmp #150
  bcc :1

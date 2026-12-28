@@ -1,4 +1,5 @@
 * hires
+* PORT: hires byte/bit blitting, replaced by pixel operations on fractional RGBA (opacity modes, mirror, cutoffs)
 org = $ee00
  tr on
  lst off
@@ -543,7 +544,7 @@ LAYRSAVE
  jsr PREPREP
 
  lda OPACITY
- bpl :normal
+ bpl :normal ;PORT: OPACITY bit 7 = mirror -> m2
 
  LDA XCO
  SEC
@@ -657,7 +658,7 @@ SKIPIT lda #0
 
 LAY
  lda OPACITY
- bpl :notmirr
+ bpl :notmirr ;PORT: OPACITY bit 7 = mirror -> m2
 
  and #$7f
  sta OPACITY

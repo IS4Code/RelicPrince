@@ -1074,7 +1074,7 @@ LISTTORCHES
 ]rts rts
 
 :sub lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  cmp #torch
  bne ]rts
  lda fredbuf+1,y

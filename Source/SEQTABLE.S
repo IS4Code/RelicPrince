@@ -1,4 +1,6 @@
 * seqtable
+* PORT: sequences are one byte stream of frame numbers and instructions with inline operands (signed bytes, dw targets);
+* PORT: becomes symbols for instructions, i operands, sequence positions instead of addresses
 org = $3000
  tr on ;TABS 15,20,40
  lst off

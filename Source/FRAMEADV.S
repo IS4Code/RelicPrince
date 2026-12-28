@@ -764,7 +764,7 @@ drawfrnt
 :11 cpx #flask
  bne :1
  lda state
- and #%11100000
+ and #%11100000 ;PORT: potion type field of BlueSpec
  cmp #%10100000 ;5
  beq :1
  cmp #%01000000 ;2
@@ -1947,7 +1947,7 @@ drawobjx
  bne :2
  jmp DrawShad
 
-:2 cmp #TypeFF
+:2 cmp #TypeFF ;PORT: TypeFF flag
  bne :3
  jmp DrawFF
 
@@ -2054,7 +2054,7 @@ getobjid1
  sta state
 
  lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
 
  cmp #pressplate
  beq :plate
@@ -2116,7 +2116,7 @@ GOnull
  do EditorDisk
 getobjbldr
  lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  pha
  jsr getinitobj1
  bcs :ok
@@ -2216,7 +2216,7 @@ compare
 *-------------------------------
 GETINITOBJ
  lda (BlueType),y
- and #idmask ;get objid
+ and #idmask ;get objid PORT: objid
 
 getinitobj1
  cmp #gate

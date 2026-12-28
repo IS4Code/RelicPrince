@@ -1,4 +1,5 @@
 * hires tables
+* PORT: hires address and bit tables, dropped (row-major RGBA screen)
 org = $e000
  tr on
  lst off

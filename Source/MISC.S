@@ -70,7 +70,7 @@ FirstSideB = 3
 *
 *-------------------------------
 VANISHCHAR
- lda #86
+ lda #86 ;PORT: 86 = no character (exists m2)
  sta CharFace
  lda #0
  sta CharAction
@@ -598,7 +598,7 @@ BONESRISE
  bne ]rts
 
  lda ShadFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  bne ]rts
  lda VisScrn
  cmp #skelscrn
@@ -843,7 +843,7 @@ CHECKALERT
  bcc ]safe ;on staircase
 :noclimb
  lda ShadFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  beq ]safe
 
  lda KidLife

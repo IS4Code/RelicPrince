@@ -197,7 +197,7 @@ AUTOCTRL
 *-------------------------------
 MouseProg
  lda CharFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  beq ]rts
  lda CharAction
  beq :1 ;already stopped
@@ -1248,7 +1248,7 @@ CUTCHECK
  sta cutscrn
 
  lda ShadFace
- cmp #86 ;is there a guard on old screen?
+ cmp #86 ;is there a guard on old screen? PORT: 86 = no character (exists m2)
  beq ]rts ;no
 
 * What to do with guard?  Two choices:
@@ -1269,11 +1269,11 @@ CUTCHECK
 
  ldx KidScrn
  lda GdStartBlock-1,x
- cmp #30
+ cmp #30 ;PORT: GdStartBlock >29 = no guard (m2)
  bcs :nonew ;no
 
  lda GdStartSeqH-1,x
- beq :update ;yes
+ beq :update ;yes PORT: GdStartSeqH 0 = dead/default (m2)
 
 * If guard is too far o.s., leave him behind
 
@@ -1318,7 +1318,7 @@ CUTCHECK
 *
 *-------------------------------
 transferguard
- lda #-1
+ lda #-1 ;PORT: -1 = no guard (m2)
  ldx KidScrn ;new scrn
  sta GdStartBlock-1,x
  ldx ShadScrn ;old scrn
@@ -1342,7 +1342,7 @@ transferguard
 
 updateguard
  lda ShadFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  beq ]rts ;no guard
  lda ShadID
  cmp #1
@@ -1371,7 +1371,7 @@ updateguard
  lda ShadLife
  bpl :ok
  lda #0
- sta GdStartSeqH-1,x
+ sta GdStartSeqH-1,x ;PORT: GdStartSeqH 0 = dead guard (m2)
  beq :cont
 
 :ok lda ShadSeq
@@ -1381,7 +1381,7 @@ updateguard
 
 * and deactivate enemy char
 
-:cont lda #86
+:cont lda #86 ;PORT: 86 = no character (exists m2)
  sta ShadFace
 
  lda #0
@@ -1396,7 +1396,7 @@ updateguard
 *-------------------------------
 CUTGUARD
  lda ShadFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  beq ]rts
 
  lda ShadY
@@ -1415,9 +1415,9 @@ CUTGUARD
  jsr deadenemy ;music, etc.
 
  ldx VisScrn
- lda #-1
+ lda #-1 ;PORT: -1 = no guard (m2)
  sta GdStartBlock-1,x
- lda #86
+ lda #86 ;PORT: 86 = no character (exists m2)
  sta ShadFace
  lda #0
  sta OppStrength

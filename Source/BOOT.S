@@ -1,4 +1,5 @@
 *  boot
+* PORT: boot loader, dropped
 org = $800
  lst off
 *-------------------------------

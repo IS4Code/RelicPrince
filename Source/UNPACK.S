@@ -1,4 +1,5 @@
 * unpack 3.5
+* PORT: packed double hires screens -> decoded to RGBA in C#; text/fades become pixel operations
 ThreeFive = 1
 org = $ea00
  lst off

@@ -1,4 +1,5 @@
 * tables
+* PORT: x/7 and block tables for byte addressing; block rows (BlockTop etc.) stay
 org = $e00
  tr on
  lst off

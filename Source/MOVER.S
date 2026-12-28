@@ -257,7 +257,7 @@ CLOSEEXIT
 
 *-------------------------------
 SMASHMIRROR
- lda #86
+ lda #86 ;PORT: 86 = smashed mirror state (BlueSpec)
  sta (BlueSpec),y
 ]rts rts
 
@@ -393,11 +393,11 @@ BREAKLOOSE1 ;in: A = initial state
  sta state
 
  lda (BlueType),y
- and #reqmask ;required floorpiece?
+ and #reqmask ;required floorpiece? PORT: reqmask flag
  bne ]rts ;yes--blocked below
 
  lda (BlueSpec),y
- bmi :ok ;wiggling
+ bmi :ok ;wiggling PORT: loose floor BlueSpec: bit 7 wiggling (m2), rest the state
  bne ]rts ;already triggered
 
 :ok lda state
@@ -424,7 +424,7 @@ BREAKLOOSE1 ;in: A = initial state
 *-------------------------------
 PUSHPP
  lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  sta pptype ;pressplate/upressplate/rubble
 pushpp1
  lda (BlueSpec),y ;LINKLOC index
@@ -479,7 +479,7 @@ pushpp1
 *-------------------------------
 JAMPP
  lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  sta pptype
  cmp #pressplate
  beq :1
@@ -519,7 +519,7 @@ trigger
  jsr calcblue
  ldy trloc
  lda (BlueType),y
- and #idmask ;get objid into A
+ and #idmask ;get objid into A PORT: objid
 
  jsr trigobj ;call appropriate trigger routine
 
@@ -705,7 +705,7 @@ animobj lda trloc,x
  sta state ;original state
 
  lda (BlueType),y
- and #idmask ;objid
+ and #idmask ;objid PORT: objid
 
 * and branch to appropriate subroutine
 
@@ -1021,6 +1021,7 @@ animflask
  cmp VisScrn
  bne :purge
 
+* PORT: flask BlueSpec = potion type (bits 5-7) + frame (bits 0-4) -> two variables
  lda state
  and #%11100000 ;potion #
  sta temp1
@@ -1540,6 +1541,7 @@ checkabover
 
 *-------------------------------
 *
+* PORT: link fields split in C# (see EQ.S LINKLOC/LINKMAP)
 *  Extract information from LINKLOC/LINKMAP
 *
 *  In: X = linkindex
@@ -2088,7 +2090,7 @@ addmobobj
  ldx objX
 
  lda mobtype ;0 = falling floor
- ora #$80
+ ora #$80 ;PORT: TypeFF flag
  sta objTYP,x
 
  lda mobx

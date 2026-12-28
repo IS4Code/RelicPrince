@@ -319,7 +319,7 @@ RESTART
 
  lda #2
  sta ShadID ;default opponent is guard
- lda #86
+ lda #86 ;PORT: 86 = no character (exists m2)
  sta ShadFace
 
  jsr startkid
@@ -700,7 +700,7 @@ DoKid
 *-------------------------------
 DoShad
  lda ShadFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  beq ]rts ;"no character" code
 
  jsr LoadShadwOp
@@ -764,7 +764,7 @@ addchars
 
 :shadowman
  lda ShadFace
- cmp #86 ;Is there a shadowman?
+ cmp #86 ;Is there a shadowman? PORT: 86 = no character (exists m2)
  beq ]rts ;no
  lda ShadScrn
  cmp VisScrn ;Is he visible?
@@ -1365,7 +1365,7 @@ entrance
  ldy #29
 
 :loop lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  cmp #exit
  bne :cont ;find player's entrance
 
@@ -1413,7 +1413,7 @@ songcues
  bne ]rts
 
  lda ShadFace
- cmp #86
+ cmp #86 ;PORT: 86 = no character (exists m2)
  beq :ok
  lda ShadScrn
  cmp VisScrn
@@ -1546,7 +1546,7 @@ dispmsg
 flipdisk
  do ThreeFive
  lda #1
- sta purpleflag ;pass copy-protect!
+ sta purpleflag ;pass copy-protect! PORT: copy protection, dropped
  rts
  fin
 
@@ -1556,6 +1556,7 @@ flipdisk
 
 * 1st copy protection check
 
+* PORT: copy protection, dropped
  lda redherring
  eor redherring2
  cmp #POPside1 ;passed 1st check?

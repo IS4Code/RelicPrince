@@ -1,4 +1,5 @@
 * bgdata
+* PORT: objid enumeration (i) and image numbers per section; image numbers refer to the decoded tables
  tr on
 *-------------------------------
 * Indexed by PIECE ID#:

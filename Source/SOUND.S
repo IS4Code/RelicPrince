@@ -27,6 +27,7 @@ spkr = $c030
 *  Sound routine lookup table
 *
 *-------------------------------
+* PORT: dispatch table by sound number -> symbol table
 lookup
 
 :0 dw DoPlateDown
@@ -328,6 +329,7 @@ DoGateSlam
 *      a = duration
 *
 *-------------------------------
+* PORT: Y + 256X = delay loops per half-period, A = half-periods: frequency and duration; becomes a sine held for one frame
 tone
  sty :pitch
  stx :pitch+1

@@ -6,6 +6,7 @@
 *  Equates
 *
 *-------------------------------
+* PORT: load addresses dropped
 chtable1 = $6000
 chtable2 = $8400
 chtable3 = $0800
@@ -40,30 +41,33 @@ debugs = $fc00
 
 *-------------------------------
 *
+* PORT: the "dum <module>" blocks of ds 3 below are jump tables, dropped (calls go by name)
 *  Jump tables
 *
 *-------------------------------
  dum mobtables
 
+* PORT EXT: fixed list sizes (trobspace, mobspace) could become resizable
 trobspace = $20
 mobspace = $10
 maxsfx = $20
 
-trloc ds trobspace
-trscrn ds trobspace
-trdirec ds trobspace
+trloc ds trobspace ;PORT: block i (0-29)
+trscrn ds trobspace ;PORT: screen i (1-24)
+trdirec ds trobspace ;PORT: direction i (meaning per object); -1 = stopped, removed next cycle -> m2
 
-mobx ds mobspace
+mobx ds mobspace ;PORT: byte column 0-39 (i)
 moby ds mobspace
 mobscrn ds mobspace
 mobvel ds mobspace
-mobtype ds mobspace
-moblevel ds mobspace
+mobtype ds mobspace ;PORT: 0 = falling floor (only type)
+moblevel ds mobspace ;PORT: row i (0-2)
 
 soundtable ds maxsfx
 
 trobcount ds 1
 
+* PORT: original savegame (level, strength, timer); env.save replaces it ("save less" later)
  dum savedgame
 
 SavLevel ds 1
@@ -333,6 +337,7 @@ crumble ds 3
 
 playback ds 3
 
+* PORT: Music System II, not in the source; music sets decoded in C# instead
  dum msys
 
 _minit ds 3
@@ -340,7 +345,7 @@ _mplay ds 3
 
  dum seqtable
 
-Fdef ds 1200
+Fdef ds 1200 ;PORT: 5-byte frames split in C# (see FRAMEDEF.S)
 altset1 ds 200
 altset2 ds 450
 swordtab ds 192
@@ -388,16 +393,17 @@ locals = $e8
 *-------------------------------
  dum $40
 
+* PORT: character data, 16 bytes copied whole by LoadKid/SaveKid etc.; keep one array layout per character (fields at the same index in each type's block) so copies stay block copies
 Char ds $10
 Kid ds $10
 Shad ds $10
 FCharVars ds 12
 yellowflag ds 1
-timebomb ds 1
+timebomb ds 1 ;PORT: copy protection, dropped
 justblocked ds 1
 gdtimer ds 1
-framepoint ds 2
-Fimage ds 1
+framepoint ds 2 ;PORT: pointer into Fdef -> frame number i
+Fimage ds 1 ;PORT: decoded frame fields (see FRAMEDEF.S)
 Fdx ds 1
 Fdy ds 1
 Fcheck ds 1
@@ -419,12 +425,12 @@ tempid ds 1
 numtrans ds 1
 tempnt ds 1
 redrawflg ds 1
-xdiff ds 2
-ydiff ds 2
+xdiff ds 2 ;PORT: 16-bit signed -> i
+ydiff ds 2 ;PORT: 16-bit signed -> i
 xdir ds 1
 ydir ds 1
-RNDseed ds 1
-invert ds 1
+RNDseed ds 1 ;PORT: RND is seed*5+23 mod 256, an LCG on bytes: m256 is its algebra
+invert ds 1 ;PORT: upside-down (potion) m2
 PlayCount ds 1
 refract ds 1
 backtolife ds 1
@@ -435,9 +441,9 @@ cutscrn ds 1
 waitingtojump ds 1
 trigppabove ds 1
 direcpp ds 1
-blockaddr ds 2
+blockaddr ds 2 ;PORT: pointer into blueprint -> index i
 delay ds 1
-XCOORD ds 2
+XCOORD ds 2 ;PORT: 16-bit X -> i
 savekidx ds 1
 mirrx ds 1
 dmirr ds 1
@@ -481,7 +487,7 @@ clrU ds 1
 clrD ds 1
 clrbtn ds 1
 Fsword ds 1
-purpleflag ds 1 ;$da
+purpleflag ds 1 ;$da PORT: copy protection, dropped
 msgtimer ds 1
 MaxOppStr ds 1
 guardprog ds 1
@@ -489,7 +495,7 @@ ManCtrl ds 1
 mergetimer ds 1
 lastpotion ds 1
 origstrength ds 1
-jmpaddr ds 2
+jmpaddr ds 2 ;PORT: indirect target -> symbol
 alertguard ds 1
 createshad ds 1
 stunned ds 1
@@ -512,7 +518,7 @@ skipmessage ds 1
 savezp ds 32
 MSset ds 1
 rjumpflag ds 1
-redherring ds 1
+redherring ds 1 ;PORT: copy protection, dropped
 
  dum $300
 
@@ -522,7 +528,7 @@ SecLeft ds 1
 BGset1 ds 1
 BGset2 ds 1
 CHset ds 1
-FrameCount ds 2
+FrameCount ds 2 ;PORT: 16-bit -> i
 SongCount ds 1
 PreRecPtr ds 1
 gotsword ds 1
@@ -564,22 +570,23 @@ keybuf ds keybuflen
 *
 *-------------------------------
  dum Char
-CharPosn ds 1
-CharX ds 1
-CharY ds 1
-CharFace ds 1
-CharBlockX ds 1
-CharBlockY ds 1
-CharAction ds 1
-CharXVel ds 1
-CharYVel ds 1
-CharSeq ds 2
-CharScrn ds 1
-CharRepeat ds 1
-CharID ds 1
-CharSword ds 1
-CharLife ds 1
+CharPosn ds 1 ;PORT: frame number i (15 = standing)
+CharX ds 1 ;PORT: i, 140-wide with 58-pixel margins; check where byte wrap is relied upon
+CharY ds 1 ;PORT: i
+CharFace ds 1 ;PORT: m2 left (-1) / right (0); 86 = no character -> separate m2 (exists)
+CharBlockX ds 1 ;PORT: i (0-9)
+CharBlockY ds 1 ;PORT: i (0-2, -1 and 3 off screen)
+CharAction ds 1 ;PORT: action code i (-1 dead, 0-7, see SEQTABLE.S)
+CharXVel ds 1 ;PORT: signed i
+CharYVel ds 1 ;PORT: signed i
+CharSeq ds 2 ;PORT: 16-bit sequence pointer -> i (position in the sequence table)
+CharScrn ds 1 ;PORT: screen i, 0 = none
+CharRepeat ds 1 ;PORT: 0 = already tested with the foot; check values -> m2?
+CharID ds 1 ;PORT: character id i (0 kid, 1 shadow, 2 guard/vizier, 4 skeleton, 5 princess, 6 vizier, 24 mouse)
+CharSword ds 1 ;PORT: 0 sheathed / 2 drawn -> m2 (check other values)
+CharLife ds 1 ;PORT: -1 alive / 0-127 dead -> m2 alive + i time since death
 
+* PORT: Op, Kid, Shad: same layout and splits as Char
  dum Op
 OpPosn ds 1
 OpX ds 1
@@ -633,15 +640,15 @@ ShadLife ds 1
 
  dum FCharVars
 FCharImage ds 1
-FCharX ds 2
+FCharX ds 2 ;PORT: 16-bit X -> i
 FCharY ds 1
-FCharFace ds 1
+FCharFace ds 1 ;PORT: m2
 FCharIndex ds 1
 FCharCU ds 1
 FCharCD ds 1
 FCharCL ds 1
 FCharCR ds 1
-FCharTable ds 1
+FCharTable ds 1 ;PORT: table number i (or table reference)
 
  dend
 
@@ -650,9 +657,9 @@ FCharTable ds 1
 *  Misc. data
 *
 *-------------------------------
-Fcheckmark = %01000000
-Fthinmark = %00100000
-Ffootmark = %00011111
+Fcheckmark = %01000000 ;PORT: Fcheck bit 6 -> m2
+Fthinmark = %00100000 ;PORT: Fcheck bit 5 -> m2
+Ffootmark = %00011111 ;PORT: Fcheck bits 0-4 -> i
 
 floorheight = 15
 angle = 7
@@ -668,6 +675,6 @@ TypeGd = 2
 TypeSword = 3
 TypeReflect = 4
 TypeComix = 5
-TypeFF = $80
+TypeFF = $80 ;PORT: flag bit in objTYP (MOB) -> m2
 
  lst off

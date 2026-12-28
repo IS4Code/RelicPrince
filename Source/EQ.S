@@ -6,6 +6,7 @@
 *  Equates
 *
 *-------------------------------
+* PORT: load addresses and memory banks (main/aux, l.c.) dropped
 *  Main l.c.
 
 rw18 = $d000
@@ -33,6 +34,7 @@ bluecopy = $d000 ;bank 1
 
 *-------------------------------
 *
+* PORT: jump tables dropped, calls go by name (same for every "dum <module>" of ds 3 below)
 *  Jump tables
 *
 *-------------------------------
@@ -68,6 +70,7 @@ _savelevel ds 3
 _savelevelg ds 3
 _screendump ds 3
 
+* PORT: hires line address tables, dropped (screen is row-major RGBA)
  dum hrtables
 
 YLO ds $c0
@@ -215,6 +218,7 @@ vblank ds 3
 
 vbli ds 3
 
+* PORT: redraw buffers count 2 for the two pages; with one screen a redraw flag (m2) per block may do, decide with FRAMEADV
  dum redbufs
 
  ds 60 ;unused
@@ -225,9 +229,10 @@ floorbuf ds 30
 wipebuf ds 30
 movebuf ds 30
 objbuf ds 30
-whitebuf ds 30
+whitebuf ds 30 ;PORT: wipe height in lines (i)
 topbuf ds 10
 
+* PORT: editor only, dropped
  dum menudata ;ed only
 
 menutype ds 30
@@ -240,6 +245,7 @@ sure ds 3
 fast ds 3
 getinitobj ds 3
 
+* PORT: precomputed divisions for byte/offset addressing (x/7, x mod 7, blocks); with pixel X they may become plain arithmetic
  dum tables
 
 ByteTable ds $100
@@ -257,11 +263,11 @@ BlockAy ds 5
 
  dum blueprnt
 
-BLUETYPE ds 24*30
-BLUESPEC ds 24*30
-LINKLOC ds 256
-LINKMAP ds 256
-MAP ds 24*4
+BLUETYPE ds 24*30 ;PORT: objid (bits 0-4, i) + reqmask bit 5 (m2, loose floor that must not fall); bits 6-7 (secmask) unused
+BLUESPEC ds 24*30 ;PORT: meaning per objid (state, pattern, LINKLOC index, potion type + frame, slicer smear, loose wiggle); split per meaning in C#, plus default state for level reset
+LINKLOC ds 256 ;PORT: split: gate block i (bits 0-4), gate screen low bits (5-6), last entry m2 (bit 7); $FF = no gate (m2)
+LINKMAP ds 256 ;PORT: split: timer i (bits 0-4), gate screen high bits (5-7); gate screen becomes one i
+MAP ds 24*4 ;PORT: screen numbers i, 0 = none
 INFO ds 256
 
 *-------------------------------
@@ -271,26 +277,29 @@ INFO ds 256
 *-------------------------------
  dum INFO
 
- ds 64
+ ds 64 ;PORT: editor reserved, dropped
 KidStartScrn ds 1
 KidStartBlock ds 1
-KidStartFace ds 1
+KidStartFace ds 1 ;PORT: m2 left (-1) / right (0)
  ds 1
 SwStartScrn ds 1
 SwStartBlock ds 1
  ds 1
-GdStartBlock ds 24
-GdStartFace ds 24
-GdStartX ds 24
-GdStartSeqL ds 24
+* PORT EXT: one guard per screen; a resizable list per screen would allow more
+GdStartBlock ds 24 ;PORT: >29 = no guard (m2 exists); only the row matters (CharY)
+GdStartFace ds 24 ;PORT: m2 left/right
+GdStartX ds 24 ;PORT: i, 140-wide X
+GdStartSeqL ds 24 ;PORT: with GdStartSeqH a 16-bit sequence pointer -> one i (sequence position)
 GdStartProg ds 24
-GdStartSeqH ds 24
+GdStartSeqH ds 24 ;PORT: 0 = default sequence or dead guard (AUTO) -> m2
 
 *-------------------------------
 *
 *  Image lists
 *
 *-------------------------------
+* PORT EXT: fixed capacities could become resizable arrays
+* PORT: image lists: X in bytes + OFF -> one pixel X (i, 280 wide); OP -> mode i + mirror m2 (bit 7) + layrsave m2 (bit 6, msgOP); IMG + table -> image reference
 maxback = 200 ;x4
 maxfore = 100 ;x4
 maxwipe = 20 ;x5
@@ -319,6 +328,7 @@ wipeH ds maxwipe
 wipeW ds maxwipe
 wipeCOL ds maxwipe
 
+* PORT: peel buffers save the background under sprites, x2 for the two pages; decide whether one screen still needs peeling
 peelX ds maxpeel*2
 peelY ds maxpeel*2
 peelIMGL ds maxpeel*2
@@ -364,21 +374,21 @@ msgOP ds maxmsg
 *-------------------------------
  dum $00
 
-PAGE ds 1
-XCO ds 1
+PAGE ds 1 ;PORT: dropped (no pages)
+XCO ds 1 ;PORT: byte column 0-39 -> pixel X i with OFFSET
 YCO ds 1
 OFFSET ds 1
-IMAGE ds 2
-OPACITY ds 1
-TABLE ds 2
-PEELBUF ds 2
+IMAGE ds 2 ;PORT: image number, or image pointer while drawing (height/width alias it)
+OPACITY ds 1 ;PORT: mode i (and/ora/sta/eor/mask) + mirror m2 (bit 7) + layrsave m2 (bit 6)
+TABLE ds 2 ;PORT: image table pointer -> table reference (symbol)
+PEELBUF ds 2 ;PORT: pointers into peel buffers -> indices
 PEELIMG ds 2
 PEELXCO ds 1
 PEELYCO ds 1
 TOPCUT ds 1
 LEFTCUT ds 1
 RIGHTCUT ds 1
-BANK ds 1
+BANK ds 1 ;PORT: dropped (aux/main)
 BOTCUT ds 1
 
 height = IMAGE
@@ -389,6 +399,7 @@ width = IMAGE+1
 *-------------------------------
  dum $18
 
+* PORT: joystick dropped (MS-DOS keyboard controls); keep the derived direction/button state
 JSTKX ds 1
 JSTKY ds 1
 BTN0 ds 1
@@ -401,8 +412,8 @@ b1down ds 1
 SINGSTEP ds 1
 blackflag ds 1
 SCRNUM ds 1
-BlueType ds 2
-BlueSpec ds 2
+BlueType ds 2 ;PORT: pointer to the screen's 30 bytes -> screen index i
+BlueSpec ds 2 ;PORT: same as BlueType
 CUTTIMER ds 1
 PRECED ds 1
 spreced ds 1
@@ -430,10 +441,12 @@ butt ds 1
 *-------------------------------
  dum $200
 
+* PORT: editor/builder flags dropped (always 0)
 inmenu ds 1
 inbuilder ds 1
 ineditor ds 1
 soundon ds 1
+* PORT: joystick calibration, dropped
 jctr ds 2
 jthres1x ds 1
 jthres1y ds 1
@@ -446,7 +459,7 @@ joyon ds 1
 develment ds 1
 keypress ds 1
 keydown ds 1
-IIGS ds 1
+IIGS ds 1 ;PORT: dropped
 
  dum $3c0
 
@@ -456,13 +469,14 @@ SBELOW ds $10
 
  dum $3f0
 
+* PORT: disk locations and drive ids, dropped
 bluepTRK ds 1
 bluepREG ds 1
 binfoTRK ds 1
 binfoREG ds 1
 level ds 1
 BBundID ds 1
-redherring2 ds 1
+redherring2 ds 1 ;PORT: copy protection, dropped
 pausetemp ds 1
 recheck0 ds 1
 
@@ -481,10 +495,11 @@ ScrnRight = ScrnLeft+ScrnWidth-1
 ScrnTop = 0
 ScrnBottom = ScrnTop+ScrnHeight-1
 
-secmask = %11000000
-reqmask = %00100000
-idmask = %00011111
+secmask = %11000000 ;PORT: unused
+reqmask = %00100000 ;PORT: BLUETYPE bit 5 -> m2
+idmask = %00011111 ;PORT: BLUETYPE objid -> i
 
+* PORT: opacity modes -> pixel operations on fractional RGBA (functions shaped like a future native blit)
 and = 0
 ora = 1
 sta = 2

@@ -1,4 +1,5 @@
 * master 3.5
+* PORT: disk loading, drive control and copy protection dropped; levels and images bound from decoded resources
 DemoDisk = 0
 FinalDisk = 1
 
@@ -244,6 +245,7 @@ RELOAD
 
 *-------------------------------
 *
+* PORT: music sets come from Data/Music (decoded), no disk loading
 * Load music (1K)
 *
 * Load at $5000 mainmem & move to aux l.c.
@@ -280,6 +282,7 @@ loadmusic3
  jmp loadmusic1
 
 *-------------------------------
+* PORT: aux/main banking dropped everywhere (RAMRD/RAMWRT/ALTZP switches)
 setaux sta RAMRDaux
  sta RAMWRTaux
  rts

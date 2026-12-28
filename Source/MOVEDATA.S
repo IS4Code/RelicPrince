@@ -2,6 +2,7 @@
  lst off
 
 * movedata
+* PORT: animation frame tables of TROBs, ported as data
 *-------------------------------
 * objnames
 

@@ -149,7 +149,7 @@ ADDTORCHES
 
  ldy #29
 :loop lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  cmp #torch
  bne :c1
  tya
@@ -265,7 +265,7 @@ ADDSLICERS
  sta :sm+1
 :loop
  lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  cmp #slicer
  bne :cont
 
@@ -394,6 +394,7 @@ pstars
 *  P A G E F L I P
 *
 *-------------------------------
+* PORT: page flipping dropped (one screen, presented by env.update)
 PAGEFLIP
  jsr normspeed ;IIGS
  lda PAGE
@@ -1116,7 +1117,7 @@ startP7
  sta CharY
  lda #Pwaiting
  ldx #1
- cpx purpleflag
+ cpx purpleflag ;PORT: copy protection, dropped
  beq :ok
  lda #120 ;crash (copy protect)
 :ok jsr jumpseq
@@ -1593,7 +1594,7 @@ STARTKID1
  lda yellowflag ;should be -
  bmi :yelok
  lda #$40
- sta timebomb ;2nd level copy protection
+ sta timebomb ;2nd level copy protection PORT: copy protection, dropped
 :yelok
  lda CharScrn
  cmp #17

@@ -164,7 +164,7 @@ RDBLOCK1
  adc tempblockx
  tay
  lda (BlueType),y
- and #idmask
+ and #idmask ;PORT: objid
  tax ;return result in X & A
  rts
 
@@ -328,7 +328,7 @@ GETSCRNS
 *-------------------------------
 GETBASEX
  lda Fcheck
- and #Ffootmark
+ and #Ffootmark ;PORT: Fcheck foot field
   ;# pixels to count in from left edge of image
  eor #$ff
  clc
@@ -1014,6 +1014,7 @@ getswordframe
 *      FCharTable (table #, 0-7)
 *
 *-------------------------------
+* PORT: decoded in C# (FRAMEDEF.S fields); timebomb is copy protection
 decodeim
  lda Fimage
  and #%10000000 ;bit 2 of table #
@@ -1140,7 +1141,7 @@ GETEDGES
  sta ztemp
 
  lda Fcheck
- and #Fthinmark
+ and #Fthinmark ;PORT: Fcheck thin flag
  beq :nothin
 
  lda #thinner ;make character 3 bits thinner
