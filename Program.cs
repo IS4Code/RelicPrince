@@ -11,7 +11,7 @@ static class Program
 {
     // Assembly order: equates first, then the modules
     static readonly string[] sources = [
-        "EQ", "GAMEEQ", "BGDATA", "SEQDATA", "FRAMEDEF", "SEQTABLE", "TABLES", "HIRES", "GRAFIX", "FRAMEADV", "GAMEBG", "CTRLSUBS", "CTRL", "COLL", "SUBS", "MISC", "MASTER", "TOPCTRL"
+        "EQ", "GAMEEQ", "SOUNDNAMES", "BGDATA", "SEQDATA", "FRAMEDEF", "SEQTABLE", "TABLES", "HIRES", "GRAFIX", "FRAMEADV", "GAMEBG", "CTRLSUBS", "SPECIALK", "MISC", "MOVER", "SUBS", "COLL", "CTRL", "AUTO", "MASTER", "TOPCTRL"
     ];
 
     static readonly Guid GameId = new("6f0c2b1e-4b8e-4a52-9a49-3d7e3c1a2f10");
@@ -36,7 +36,7 @@ static class Program
         var assembler = new RelicAssembler();
         foreach(var name in sources)
         {
-            assembler.Assemble(new StringReader(ReadSource(name)));
+            assembler.Assemble(new StringReader(ReadSource(name)), $"{name}.S");
         }
         assembler.Finish();
         return assembler;

@@ -1,6 +1,6 @@
 // ctrlsubs
 // Arguments and results of the routines (the original's registers)
-ctrlsubs.locals[29:i 3:m]
+ctrlsubs.locals[34:i 6:m]
 end
 getadj.scrn := ctrlsubs.locals[0]:i
 getadj.x := ctrlsubs.locals[1]:i
@@ -34,6 +34,15 @@ getframe.n := ctrlsubs.locals[28]:i
 indexblock.os := ctrlsubs.locals[0]:m2
 quickfloor.half := ctrlsubs.locals[1]:m2
 cmpspace.space := ctrlsubs.locals[2]:m2
+cmpwall.id := ctrlsubs.locals[29]:i
+getopdist.d := ctrlsubs.locals[30]:i     // fwd distance to opponent (-127 to 127)
+checkledge.id := ctrlsubs.locals[31]:i
+checkledge.state := ctrlsubs.locals[32]:i
+checkledge.t := ctrlsubs.locals[33]:i
+cmpwall.wall := ctrlsubs.locals[3]:m2
+checkledge.ok := ctrlsubs.locals[4]:m2
+// strength meter maximum
+maxmaxstr := 10
 
 /*
 * ctrlsubs
@@ -1310,29 +1319,29 @@ CMPBARR()
     tmp0 ? cmpbarr.code = 4
     :
 end
-/*
 
-*-------------------------------
-*
-* Is it a wall? Return 0 if yes, 1 if no
-* (Solid block, or panel if you're facing L)
-*
-*-------------------------------
-CMPWALL
- cmp #block
- beq :yes
- ldx CharFace
- bpl :no
- cmp #panelwif
- beq :yes
- cmp #panelwof
- beq :yes
-:no lda #1
- rts
-:yes lda #0
- rts
+//-------------------------------
+//
+// Is it a wall?
+// (Solid block, or panel if you're facing L)
+//
+// In: cmpwall.id = objid
+// Out: cmpwall.wall
+//
+//-------------------------------
+CMPWALL()
+    cmpwall.wall = cmpwall.id == solidblock
+    CharFace ? : CMPWALL.left()
+    :
+end
 
-*/
+CMPWALL.left()
+    tmp1 = cmpwall.id == panelwif
+    cmpwall.wall ^*= tmp1
+    tmp1 = cmpwall.id == panelwof
+    cmpwall.wall ^*= tmp1
+    :
+end
 //===============================
 //
 //  Add characters to object table
@@ -1530,123 +1539,126 @@ ZERORED()
     block(10, 0, 1, copy, topbuf[]:i, 0)
     :
 end
-/*
 
-*-------------------------------
-*
-*  C H E C K L E D G E
-*
-*  In: blockid = block that must be clear;
-*      A = RDBLOCK results for block that must be ledge
-*
-*  Out: A = 1 if grabbable, 0 if not
-*
-*-------------------------------
-CHECKLEDGE
- sta ztemp
+//-------------------------------
+//
+//  C H E C K L E D G E
+//
+//  In: blockid = block that must be clear;
+//      rdblock results for block that must be ledge
+//
+//  Out: checkledge.ok if grabbable
+//
+//-------------------------------
+CHECKLEDGE()
+    checkledge.ok = 0
+    checkledge.id = rdblock.id
+    checkledge.state = BLUESPEC[blue + rdblock.index]:i
+    // must be clear
+    tmp0 = blockid == solidblock
+    tmp0 ? :
+    // CMPSPACE considers panel w/o floor to be clear--
+    // but it isn't if char wants to grab floorpiece to right
+    tmp0 = blockid == panelwof
+    tmp1:m2 = ^CharFace
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    cmpspace.id = blockid
+    CMPSPACE()
+    cmpspace.space ? : CHECKLEDGE.clear()
+    :
+end
 
- lda (BlueSpec),y
- sta tempstate
+// Clear above -- is there a ledge in front?
+// (must be a solid floorpiece with exposed ledge)
+CHECKLEDGE.clear()
+    tmp0 = checkledge.id == loose
+    tmp0 ? : CHECKLEDGE.isloose()
+    : CHECKLEDGE.notloose()
+end
 
- lda blockid ;must be clear
+// floor is already loose?
+// PORT: the original tested the state against the objid's bits (%1011)
+CHECKLEDGE.isloose()
+    checkledge.t = checkledge.state % 4
+    tmp0 = checkledge.t != 0
+    checkledge.t = checkledge.state / 8
+    checkledge.t %= 2
+    tmp1 = checkledge.t != 0
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? :
+    : CHECKLEDGE.notloose()
+end
 
- cmp #block
- beq :no
+// panel w/floor can be grabbed only if facing right
+CHECKLEDGE.notloose()
+    tmp0 = checkledge.id == panelwif
+    tmp0:m2 *= CharFace
+    tmp0 ? :
+    cmpspace.id = checkledge.id
+    CMPSPACE()
+    cmpspace.space ? :
+    checkledge.ok = 1
+    :
+end
 
- cmp #panelwof ;CMPSPACE considers panel w/o floor
-  bne :cont ;to be clear--
+//-------------------------------
+//
+//  C H E C K   S P I K E S
+//
+//  Spikes spring out when char passes over them (at any
+//  height).
+//
+//-------------------------------
+CHECKSPIKES()
+    getblockx.x = rightej
+    GETBLOCKXP()
+    tmp0 = getblockx.block < 0
+    tmp0 ? :
+    tempright = getblockx.block
+    // for blockx = leftblock to rightblock
+    getblockx.x = leftej
+    GETBLOCKXP()
+    blockx = getblockx.block
+    : CHECKSPIKES.loop()
+end
 
- bit CharFace ;but it isn't if char wants to grab
- bpl :no ;floorpiece to right
-:cont
- jsr cmpspace
- bne :no
+CHECKSPIKES.loop()
+    CHECKSPIKES.sub()
+    tmp0 = blockx >= tempright
+    tmp0 ? :
+    blockx += 1
+    : CHECKSPIKES.loop()
+end
 
-* Clear above -- is there a ledge in front?
+CHECKSPIKES.sub()
+    tempblockx = blockx
+    tempblocky = CharBlockY
+    tempscrn = CharScrn
+    : CHECKSPIKES.l2()
+end
 
- lda ztemp ;must be a solid floorpiece
-;with exposed ledge
- cmp #loose
- bne :notloose
+CHECKSPIKES.l2()
+    RDBLOCK1()
+    tmp0 = rdblock.id == spikes
+    tmp0 ? : TRIGSPIKES()
+    cmpspace.id = rdblock.id
+    CMPSPACE()
+    cmpspace.space ? : CHECKSPIKES.again()
+    :
+end
 
- bit tempstate
- bne :no ;floor is already loose
-
-:notloose
- cmp #panelwif
- bne :cont2 ;panel w/floor can be grabbed
-;only if facing right
- bit CharFace
- bmi :no
-
-:cont2 jsr cmpspace
- beq :no
-
-:yes lda #1
- rts
-
-:no lda #0
-]rts rts
-
-*-------------------------------
-*
-*  C H E C K   S P I K E S
-*
-*  Spikes spring out when char passes over them (at any
-*  height).
-*
-*-------------------------------
-CHECKSPIKES
- lda rightej
- jsr getblockxp
- bmi ]rts
- sta tempright
-
-* for blockx = leftblock to rightblock
-
- lda leftej
- jsr getblockxp
-:loop sta blockx
-
- jsr sub
-
- lda blockx
- cmp tempright
- beq ]rts
- clc
- adc #1
- jmp :loop
-
-sub sta tempblockx
- lda CharBlockY
- sta tempblocky
- lda CharScrn
- sta tempscrn
-:loop jsr rdblock1
-
- cmp #spikes
- bne :again
- jmp trigspikes
-
-:again jsr cmpspace
- bne ]rts
-
- lda tempscrn
- beq ]rts ;null scrn
- cmp CharScrn
- bne ]rts ;wait till he's on same screen
-
- inc tempblocky
- jmp :loop ;check 1 level below
-
-*===============================
-*
-*  Load/save kid/shad vars
-*
-*-------------------------------
-numvars = 16
-
-*/
+CHECKSPIKES.again()
+    // null scrn
+    tmp0 = tempscrn == 0
+    tmp0 ? :
+    // wait till he's on same screen
+    tmp0 = tempscrn != CharScrn
+    tmp0 ? :
+    // check 1 level below
+    tempblocky += 1
+    : CHECKSPIKES.l2()
+end
 //-------------------------------
 //
 //  Load and save character data (all of it, every type)
@@ -1705,98 +1717,66 @@ SAVESHADWOP()
     block(16, copy, Kid[]:m2, Op[]:m2)
     :
 end
-/*
 
-*-------------------------------
-*
-* Recharge strength meter to max
-*
-*-------------------------------
-RECHARGEMETER
- lda MaxKidStr
- sec
- sbc KidStrength
- sta ChgKidStr
-]rts rts
+//-------------------------------
+//
+// Recharge strength meter to max
+//
+//-------------------------------
+RECHARGEMETER()
+    ChgKidStr = MaxKidStr - KidStrength
+    :
+end
 
-*-------------------------------
-*
-* Boost strength meter max by 1 and recharge
-*
-*-------------------------------
-BOOSTMETER
- lda MaxKidStr
- cmp #maxmaxstr
- bcs :1
+//-------------------------------
+//
+// Boost strength meter max by 1 and recharge
+//
+//-------------------------------
+BOOSTMETER()
+    tmp0 = MaxKidStr < maxmaxstr
+    tmp0 ? MaxKidStr += 1
+    : RECHARGEMETER()
+end
 
- clc
- adc #1
- sta MaxKidStr
+//-------------------------------
+//
+// Get distance between char & opponent
+// (# pixels char must move fwd to reach opponent)
+// If dist is greater than 127, return 127 (+ or -)
+//
+// Out: getopdist.d
+//
+//-------------------------------
+// rough est of char width
+estwidth := 13
 
-:1 jmp RECHARGEMETER
+GETOPDIST()
+    // arbitrary large dist.
+    getopdist.d = 127
+    tmp0 = CharScrn != OpScrn
+    tmp0 ? :
+    // First, get OpX-CharX (abs. value <= 127)
+    getopdist.d = OpX - CharX
+    getopdist.d = min(getopdist.d, 127)
+    getopdist.d = max(getopdist.d, -127)
+    // If CharFace = left, negate
+    CharFace ? getopdist.d =- getopdist.d
+    // If chars are facing in opposite directions,
+    // adjust by estimate of width of figure
+    tmp0 = CharFace != OpFace
+    tmp0 ? GETOPDIST.width()
+    :
+end
 
-*-------------------------------
-*
-* Get distance between char & opponent
-* (# pixels char must move fwd to reach opponent)
-* If dist is greater than 127, return 127 (+ or -)
-*
-*-------------------------------
-estwidth = 13 ;rough est of char width
-
-GETOPDIST
- lda CharScrn
- cmp OpScrn
- bne :safe
-
-* First, get A = OpX-CharX (abs. value <= 127)
-
- lda OpX
- cmp CharX
- bcc :neg
- sec
- sbc CharX
- bpl :got
- lda #127
- bpl :got
-
-:neg lda CharX
- sec
- sbc OpX
- bpl :1
- lda #127
-:1 eor #$ff
- clc
- adc #1 ;negate
-
-* If CharFace = left, negate
-
-:got ldx CharFace
- bpl :cont
- eor #$ff
- clc
- adc #1
-
-* If chars are facing in opposite directions,
-* adjust by estimate of width of figure
-
-:cont tax
- lda CharFace
- eor OpFace
- bpl :done
- txa
- cmp #127-estwidth
- bcs :done2
- clc
- adc #estwidth
-:done2 tax
- rts
-
-:safe ldx #127 ;arbitrary large dist.
-:done txa ;return value in A
-]rts rts
-
-*/
+GETOPDIST.width()
+    tmp0 = getopdist.d < 0
+    tmp0 ? :
+    tmp0 = getopdist.d >= 114
+    tmp0 ? :
+    getopdist.d += estwidth
+    :
+end
 //-------------------------------
 //
 //  Adjust CharY for uneven floor

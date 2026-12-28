@@ -1,40 +1,9 @@
+// auto
+auto.locals[1:i 1:m]
+end
+cutchar.dir := auto.locals[0]:i         // direction of cut: 0 = left, 1 = right, 2 = up, 3 = down (also CUT's input)
+cutchar.nocut := auto.locals[0]:m2      // no cut (the original's A = -1)
 /*
-* auto
-DemoDisk = 0
-org = $5400
- tr on
- lst off
-*-------------------------------
-*
-*  PRINCE OF PERSIA
-*  Copyright 1989 Jordan Mechner
-*
-*-------------------------------
- org org
-
- jmp AUTOCTRL
- jmp CHECKSTRIKE
- jmp CHECKSTAB
- jmp AUTOPLAYBACK
- jmp CUTCHECK
-
- jmp CUTGUARD
- jmp ADDGUARD
- jmp CUT
-
-*-------------------------------
- lst
- put eq
- lst
- put gameeq
- lst
- put seqdata
- lst
- put soundnames
- lst
- put movedata
- lst off
-
  dum $f0
 ztemp ds 1
 prob ds 1
@@ -45,30 +14,28 @@ ProgStart ds 2
 plus1 db -1,1
 minus1 db 1,-1
 
-* Thresholds for cut to new screen
+*/
+// Thresholds for cut to new screen
+// PORT: CharY is signed, so everything above TopCutEdgePl cuts up (the original's TopCutEdgeMi = ScrnTop-16 caught the byte wrap)
+TopCutEdgePl := 10                      // ScrnTop+10
+BotCutEdge := 215                       // ScrnBottom+24
 
-TopCutEdgePl = ScrnTop+10
-TopCutEdgeMi = ScrnTop-16
-BotCutEdge = ScrnBottom+24
+LeftCutEdge := 54                       // ScrnLeft-4
+RightCutEdge := 201                     // ScrnRight+4
 
-LeftCutEdge = ScrnLeft-4
-RightCutEdge = ScrnRight+4
+//-------------------------------
+// Locations of special objects
 
-*-------------------------------
-* Locations of special objects
+flaskscrn := 24
+flaskx := 3
+flasky := 0
 
-flaskscrn = 24
-flaskx = 3
-flasky = 0
+// (mirscrn, mirx, miry in subs)
 
-mirscrn = 4
-mirx = 4
-miry = 0
-
-swordscrn = 15
-swordx = 1
-swordy = 0
-
+swordscrn := 15
+swordx := 1
+swordy := 0
+/*
 mousetimer = 150 ;from topctrl
 
 *-------------------------------
@@ -1227,96 +1194,37 @@ AUTOPLAYBACK
 *
 *  Cut with kid
 *
-*-------------------------------
-CUTCHECK
- lda CUTTIMER
- beq :ok
+*/
+//-------------------------------
+//
+//  C U T   C H E C K
+//
+//  Cut with kid
+//
+//-------------------------------
+CUTCHECK()
+    tmp0 = CUTTIMER == 0
+    tmp0 ? : CUTCHECK.ok()
+    CUTTIMER -= 1
+    :
+end
 
- dec CUTTIMER
-]rts rts
-
-:ok
- jsr LoadKid
- jsr setupchar
- jsr getedges
- jsr cutchar ;cut with character
- bmi ]rts ;no cut
- sta ]cutdir
-
- jsr SaveKid
-
- lda CharScrn
- sta cutscrn
-
- lda ShadFace
- cmp #86 ;is there a guard on old screen? PORT: 86 = no character (exists m2)
- beq ]rts ;no
-
-* What to do with guard?  Two choices:
-*
-*  (1) UPDATE -- leave guard behind on old screen (& update
-*      his coords so he'll still be there when we come back)
-*  (2) TRANSFER -- transfer guard to new screen (& delete his
-*      coords from old screen)
-
- lda ShadLife
- bpl :update ;dead guard on old screen--leave him behind
-
- lda ShadSword
- cmp #2
- bne :update
-
-* Is there a live guard on new screen?
-
- ldx KidScrn
- lda GdStartBlock-1,x
- cmp #30 ;PORT: GdStartBlock >29 = no guard (m2)
- bcs :nonew ;no
-
- lda GdStartSeqH-1,x
- beq :update ;yes PORT: GdStartSeqH 0 = dead/default (m2)
-
-* If guard is too far o.s., leave him behind
-
-:nonew
- lda ]cutdir
- beq :left
- cmp #1
- beq :right
- cmp #2
- beq :up
-
-:down lda ShadBlockY
- cmp #3
- bcs :transfer
- bcc :update
-
-:up lda ShadBlockY
- bmi :transfer
- bpl :update
-
-:right lda ShadX
- cmp #ScrnWidth+25 ;25 is safety factor
- bcc :update
- bcs :transfer
-
-:left lda ShadX
- cmp #256-ScrnWidth-25
- bcs :update
-
-* Take him with us
-
-:transfer jmp transferguard
-
-* Leave him behind
-
-:update jmp updateguard
-
-*-------------------------------
-*
-* Transfer guard from old screen to new screen
-* (Also remove any dead guards from new scrn)
-*
+CUTCHECK.ok()
+    LOADKID()
+    SETUPCHAR()
+    GETEDGES()
+    // cut with character
+    cutchar()
+    // no cut
+    cutchar.nocut ? :
+    SAVEKID()
+    cutscrn = CharScrn
+    // is there a guard on old screen?
+    ShadNone ? :
+    // TODO what to do with guard: transferguard or updateguard (guards)
+    :
+end
+/*
 *-------------------------------
 transferguard
  lda #-1 ;PORT: -1 = no guard (m2)
@@ -1467,277 +1375,255 @@ CUTGUARD
 *
 *  Return A = direction of cut, -1 if no cut
 *
-*-------------------------------
-cutchar
- lda CharY
+*/
+//-------------------------------
+//
+//  C U T   C H A R
+//
+//  Is character passing o.s.?  If so, cut with him to next scrn
+//
+//  Change CharX,Y,BlockY,Scrn to reflect posn on new scrn
+//
+//  Out: cutchar.dir = direction of cut, cutchar.nocut if no cut
+//
+//-------------------------------
+cutchar()
+    cutchar.nocut = 1
+    // In freefall--cut only down
+    tmp0 = CharAction == 5
+    tmp1 = CharAction == 4
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = CharAction == 3
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : cutchar.notup()
+    // Cut up/down?
+    tmp0 = CharY < TopCutEdgePl
+    tmp0 ? : cutchar.CUTUP()
+    : cutchar.notup()
+end
 
- ldx CharAction
- cpx #5
- beq :notup
- cpx #4
- beq :notup ;In freefall--cut only down
- cpx #3
- beq :notup
+cutchar.notup()
+    tmp0 = CharY >= BotCutEdge
+    tmp0 ? : cutchar.CUTDOWN()
+    // Cut left/right?
+    // don't cut L/R on climbup
+    tmp0 = CharPosn >= 135
+    tmp1 = CharPosn < 150
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    // or on standup
+    tmp0 = CharPosn >= 110
+    tmp1 = CharPosn < 120
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    tmp0 = CharPosn >= 150
+    tmp1 = CharPosn < 163
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    // or on strike/block
+    tmp0 = CharPosn >= 166
+    tmp1 = CharPosn < 169
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    // or on turning
+    tmp0 = CharAction == 7
+    tmp0 ? :
+    // facing left
+    CharFace ? : cutchar.faceL()
+    // facing right: don't cut R if a panel blocks view
+    rdblock.scrn = CharScrn
+    rdblock.x = 9
+    rdblock.y = CharBlockY
+    RDBLOCK()
+    tmp0 = rdblock.id == panelwif
+    tmp1 = rdblock.id == panelwof
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : cutchar.nocutr()
+    tmp0 = rightej >= RightCutEdge
+    tmp0 ? : cutchar.CUTRIGHT()
+    : cutchar.nocutr()
+end
 
-*  Cut up/down?
+cutchar.faceL()
+    tmp0 = leftej <= LeftCutEdge
+    tmp0 ? : cutchar.CUTLEFT()
+    tmp0 = leftej > ScrnRight
+    tmp0 ? : cutchar.CUTRIGHT()
+    :
+end
 
- cmp #TopCutEdgePl
- bcc :CUTUP
+cutchar.nocutr()
+    tmp0 = rightej < ScrnLeft
+    tmp0 ? : cutchar.CUTLEFT()
+    :
+end
 
- cmp #TopCutEdgeMi
- bcs :CUTUP
-:notup
- cmp #BotCutEdge
- bcs :CUTDOWN
+cutchar.CUTLEFT()
+    mirrmusic()
+    milestone3()
+    cutchar.dir = 0
+    : cutchar.cut()
+end
 
-*  Cut left/right?
+cutchar.CUTRIGHT()
+    stealsword()
+    jaffmusic()
+    cutchar.dir = 1
+    : cutchar.cut()
+end
 
- ldx CharPosn
- cpx #135
- bcc :nocu
- cpx #150
- bcc :nocut ;don't cut L/R on climbup
-:nocu cpx #110
- bcc :nosu
- cpx #120
- bcc :nocut ;or on standup
-:nosu cpx #150
- bcc :nost
- cpx #163
- bcc :nocut
- cpx #166
- bcc :nost
- cpx #169
- bcc :nocut ;or on strike/block
-:nost lda CharAction
- cmp #7
- beq :nocut ;or on turning
+cutchar.CUTUP()
+    cutchar.dir = 2
+    : cutchar.cut()
+end
 
- ldx CharFace ;-1=left, 0=right
- beq :faceR
-;facing left
- lda leftej
- cmp #LeftCutEdge
- bcc :CUTLEFT
- beq :CUTLEFT
+// Level 6 ("Plunge"): Kid falls off screen 1 into next level
+cutchar.CUTDOWN()
+    infinity()
+    tmp0 = level == 6
+    tmp1 = CharScrn == 1
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    cutchar.dir = 3
+    : cutchar.cut()
+end
 
- cmp #ScrnRight+1
- bcs :CUTRIGHT
- bcc :nocut
+cutchar.cut()
+    cutchar.nocut = 0
+    : CUT()
+end
 
-:faceR
- lda CharScrn
- ldx #9
- ldy CharBlockY
- jsr rdblock
+//-------------------------------
+// Level 12--fall off into infinity
+//-------------------------------
+infinity()
+    :
+end
 
- cmp #panelwif
- beq :nocutr
- cmp #panelwof
- beq :nocutr ;don't cut R if a panel blocks view
+//-------------------------------
+// Passed Level 3 milestone?
+//-------------------------------
+milestone3()
+    tmp0 = level != 3
+    tmp0 ? :
+    // scrn to R of gate
+    tmp0 = CharScrn != 7
+    tmp0 ? :
+    milestone = 1
+    origstrength = MaxKidStr
+    :
+end
 
- lda rightej
- cmp #RightCutEdge
- bcs :CUTRIGHT
+//-------------------------------
+// Level 12: Shadow steals sword
+//-------------------------------
+stealsword()
+    tmp0 = level != 12
+    tmp0 ? :
+    // scrn below swordscrn
+    tmp0 = CharScrn != 18
+    tmp0 ? :
+    rdblock.scrn = swordscrn
+    rdblock.x = swordx
+    rdblock.y = swordy
+    RDBLOCK()
+    BLUETYPE[blue + rdblock.index]:i = floor
+    :
+end
 
-:nocutr lda rightej
- cmp #ScrnLeft-1
- bcc :CUTLEFT
- beq :CUTLEFT
+//-------------------------------
+// Level 13: Play Jaffar's Theme
+//-------------------------------
+jaffmusic()
+    tmp0 = level != 13
+    tmp0 ? :
+    tmp0 = exitopen != 0
+    tmp0 ? :
+    tmp0 = CharScrn != 3
+    tmp0 ? :
+    cuesong.song = s_Jaffar
+    cuesong.count = 25
+    : CUESONG()
+end
 
-:nocut lda #-1
- rts
+//-------------------------------
+// Level 4 ("Mirror"): Play danger theme for mirror
+//-------------------------------
+mirrmusic()
+    tmp0 = exitopen == 0
+    tmp0 ? :
+    tmp0 = exitopen == 77
+    tmp0 ? :
+    tmp0 = level != 4
+    tmp0 ? :
+    tmp0 = CharBlockY != miry
+    tmp0 ? :
+    // scrn to R of mirscrn
+    tmp0 = CharScrn != 11
+    tmp0 ? :
+    cuesong.song = s_Danger
+    cuesong.count = 50
+    CUESONG()
+    // so we don't repeat theme
+    exitopen = 77
+    :
+end
 
-:CUTLEFT jsr mirrmusic
- jsr milestone3
- lda #0
- bpl :cut
+//-------------------------------
+//
+//  C U T
+//
+//  Move char from CharScrn to adjacent screen
+//
+//  In: cutchar.dir = cut dir: 0 = left, 1 = right, 2 = up, 3 = down
+//  PORT: the new FromDir (X) isn't used by any caller
+//
+//-------------------------------
+CUT()
+    tmp0 = cutchar.dir == 3
+    tmp0 ? : Cdown()
+    tmp0 = cutchar.dir == 1
+    tmp0 ? : Cright()
+    tmp0 = cutchar.dir == 2
+    tmp0 ? : Cup()
+    : Cleft()
+end
 
-:CUTRIGHT jsr stealsword
- jsr jaffmusic
- lda #1
- bpl :cut
+Cleft()
+    // get new screen #
+    getadj.scrn = CharScrn
+    GETLEFT()
+    CharScrn = getadj.scrn
+    CharX += 140
+    :
+end
 
-:CUTUP lda #2
- bpl :cut
+Cright()
+    getadj.scrn = CharScrn
+    GETRIGHT()
+    CharScrn = getadj.scrn
+    CharX -= 140
+    :
+end
 
-* Level 6 ("Plunge"): Kid falls off screen 1 into next level
+Cup()
+    getadj.scrn = CharScrn
+    GETUP()
+    CharScrn = getadj.scrn
+    CharBlockY += 3
+    CharY += 189
+    :
+end
 
-:CUTDOWN
- jsr infinity
-
- lda level
- cmp #6
- bne :no6
- lda CharScrn
- cmp #1
- beq :nocut
-:no6
- lda #3
-:cut pha
- jsr cut
- pla
-]rts rts
-
-*-------------------------------
-* Level 12--fall off into infinity
-*-------------------------------
-infinity rts
-
-*-------------------------------
-* Passed Level 3 milestone?
-*-------------------------------
-milestone3
- lda level
- cmp #3
- bne ]rts
- lda #7 ;scrn to R of gate
-]mcheck cmp CharScrn
- bne ]rts
- lda #1
- sta milestone
- lda MaxKidStr
- sta origstrength
- rts
-
-*-------------------------------
-* Level 12: Shadow steals sword
-*-------------------------------
-stealsword
- lda level
- cmp #12
- bne ]rts
- lda CharScrn
- cmp #18 ;scrn below swordscrn
- bne ]rts
- lda #swordscrn
- ldx #swordx
- ldy #swordy
- jsr rdblock
- lda #floor
- sta (BlueType),y
- rts
-
-*-------------------------------
-* Level 13: Play Jaffar's Theme
-*-------------------------------
-jaffmusic
- lda level
- cmp #13
- bne ]rts
- lda exitopen
- bne ]rts
- lda CharScrn
- cmp #3
- bne ]rts
- lda #s_Jaffar
- ldx #25
- jmp cuesong
-
-*-------------------------------
-* Level 4 ("Mirror"): Play danger theme for mirror
-*-------------------------------
-mirrmusic
- lda exitopen
- beq :no4
- cmp #77
- beq :no4
- lda level
- cmp #4
- bne :no4
- lda CharBlockY
- cmp #miry
- bne :no4
- lda CharScrn
- cmp #11 ;scrn to R of mirscrn
- bne :no4
- lda #s_Danger
- ldx #50
- jsr cuesong
- lda #77
- sta exitopen ;so we don't repeat theme
-:no4
-]rts rts
-
-*-------------------------------
-*
-*  C U T
-*
-*  Move char from CharScrn to adjacent screen
-*
-*  In: A = cut dir: 0 = left, 1 = right, 2 = up, 3 = down
-*
-*-------------------------------
-CUT
- cmp #3
- beq Cdown
- cmp #1
- beq Cright
- cmp #2
- beq Cup
-
-Cleft
- lda CharScrn
- jsr getleft ;get new screen #
- sta CharScrn
-
- lda #140
- clc
- adc CharX
- sta CharX
-
- ldx #1 ;new FromDir
- rts
-
-Cright
- lda CharScrn
- jsr getright
- sta CharScrn
-
- lda CharX
- sec
- sbc #140
- sta CharX
-
- ldx #0
- rts
-
-Cup
- lda CharScrn
- jsr getup
- sta CharScrn
-
- lda CharBlockY
- clc
- adc #3
- sta CharBlockY
-
- lda CharY
- clc
- adc #189
- sta CharY
-
- ldx #3
- rts
-
-Cdown
- lda CharScrn
- jsr getdown
- sta CharScrn
-
- lda CharBlockY
- sec
- sbc #3
- sta CharBlockY
-
- lda CharY
- sec
- sbc #189
- sta CharY
-
- ldx #2
-]rts rts
-
+Cdown()
+    getadj.scrn = CharScrn
+    GETDOWN()
+    CharScrn = getadj.scrn
+    CharBlockY -= 3
+    CharY -= 189
+    :
+end
+/*
 *-------------------------------
 *
 * A D D  G U A R D

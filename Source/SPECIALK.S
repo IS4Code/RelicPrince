@@ -1,64 +1,28 @@
+// specialk
+specialk.locals[9:i 8:m]
+end
+keys.k := specialk.locals[0]:i
+keys.slot := specialk.locals[1]:i
+keys.request := specialk.locals[2]:i      // 1 = restart level, 2 = attract (for MainLoop)
+freeze.last := specialk.locals[3]:i
+freeze.count := specialk.locals[4]:i
+clrjstk.i := specialk.locals[5]:i
+addsound.x := specialk.locals[5]:i
+keys.fresh := specialk.locals[0]:m2
+keys.ctrl := specialk.locals[1]:m2
+keys.loaded := specialk.locals[2]:m2
+kread.l := specialk.locals[3]:m2
+kread.r := specialk.locals[4]:m2
+kread.u := specialk.locals[5]:m2
+kread.d := specialk.locals[6]:m2
+clrjstk.down := specialk.locals[7]:m2
+addsound.n := specialk.locals[6]:i
+cuesong.song := specialk.locals[7]:i
+cuesong.count := specialk.locals[8]:i
 /*
-* specialk
-EditorDisk = 0
-FinalDisk = 0 ;removes all cheat keys
-DebugKeys = 0
- tr on
- lst off
-org = $d900
-*-------------------------------
-*
-*  PRINCE OF PERSIA
-*  Copyright 1989 Jordan Mechner
-*
-*-------------------------------
- org org
-
- jmp KEYS
- jmp CLRJSTK
- jmp ZEROSOUND
- jmp ADDSOUND
- jmp FACEJSTK
-
- jmp SAVESELECT
- jmp LOADSELECT
- jmp SAVEDESEL
- jmp LOADDESEL
- jmp INITINPUT
-
- jmp DEMOKEYS
- jmp LISTTORCHES
- jmp BURN
- jmp GETMINLEFT
- jmp KEEPTIME
-
- jmp SHORTENTIME
- jmp CUESONG
- jmp DoSaveGame
- jmp LoadLevelX
- jmp decstr
-
- jmp DLOOP
- jmp STROBE
-
-*-------------------------------
- lst
- put eq
- lst
- put gameeq
- lst
- put soundnames
- lst
- put movedata
- lst off
-
 *-------------------------------
 initAMtimer = 10 ;antimatter cheat key timer
 
- dum locals
-]temp ds 1
-]count ds 2
- dend
 
 POPside1 = $a9
 POPside2 = $ad
@@ -129,229 +93,133 @@ ktimefwd = ">"
 ktimeup = "M"
 kerasegame = "*"
 
-*-------------------------------
-*
-*  K E Y S
-*
-*  Detect & respond to keypresses
-*
-*-------------------------------
-KEYS
- lda SINGSTEP
- beq KEYS1
+*/
+//-------------------------------
+//
+//  K E Y S
+//
+//  Detect & respond to keypresses
+//
+//  PORT: MS-DOS keyboard on /dev/kbd (scancodes); special keys act on fresh presses (keydown)
+//
+//-------------------------------
+KEYS()
+    SINGSTEP ? : freeze()
+    : KEYS1()
+end
 
-freeze lda $C000
- bpl freeze
+// Wait for a keypress: ESC advances one frame, any other key resumes
+freeze()
+    countkeys()
+    freeze.last = freeze.count
+    : freeze.wait()
+end
 
- cmp #kfreeze
- beq :fradv
+freeze.wait()
+    env.update()
+    countkeys()
+    tmp0 = freeze.count > freeze.last
+    freeze.last = freeze.count
+    keys.k = 41
+    keys.slot = 0
+    keypress()
+    keys.fresh ? : freeze.fradv()
+    tmp0 ? : freeze.resume()
+    : freeze.wait()
+end
 
- ldx #0
- stx SINGSTEP
+freeze.fradv()
+    SINGSTEP = 1
+    :
+end
 
- lda #0 ;ignore the keypress that breaks ESC
- beq KEYS2
+// ignore the keypress that breaks ESC
+freeze.resume()
+    SINGSTEP = 0
+    : KREAD()
+end
 
-:fradv lda #1
- sta SINGSTEP
- sta $C010
- sta keypress
-]rts rts
+// Out: freeze.count = # of keys down
+countkeys()
+    freeze.count = 0
+    block(512, 1, 1, 0, add, freeze.count, freeze.count, kbd[]:m2)
+    :
+end
 
-KEYS1 lda $C000 ;ASCII value of last keypress
- ;(Hibit is keyboard strobe)
-KEYS2 sta keypress
+KEYS1()
+    // Keyboard control
+    KREAD()
+    // TODO secret codes (addkey, checkcodes), DevelKeys, TempDevel
+    // Special keys
+    : LegitKeys()
+end
 
- lda $C010 ;Hibit is any-key-down flag
- ;(Clears keyboard strobe)
- sta keydown
+// Fresh press of key keys.k (scancode), remembered in keydown[keys.slot]
+// Out: keys.fresh
+keypress()
+    keys.fresh = ^keydown[keys.slot]
+    keydown[keys.slot] = kbd[keys.k]:m2
+    keys.fresh *= kbd[keys.k]:m2
+    :
+end
 
- jsr KREAD ;Keyboard control
+//-------------------------------
+//
+//  L E G I T   K E Y S
+//
+//  ESC freeze, Ctrl-R attract, Ctrl-A restart level, Ctrl-G save, Ctrl-L load, space show time
+//
+//-------------------------------
+LegitKeys()
+    keys.ctrl = kbd[224]:m2 ^* kbd[228]:m2
+    keys.k = 41
+    keys.slot = 0
+    keypress()
+    keys.fresh ? : freeze()
+    // R
+    keys.k = 21
+    keys.slot = 1
+    keypress()
+    keys.fresh *= keys.ctrl
+    // in topctrl
+    keys.fresh ? keys.request = 2
+    // A
+    keys.k = 4
+    keys.slot = 2
+    keypress()
+    keys.fresh *= keys.ctrl
+    keys.fresh ? keys.request = 1
+    // TODO keyboard/joystick, sound and music on/off, version
+    // Save/load game
+    // G
+    keys.k = 10
+    keys.slot = 3
+    keypress()
+    keys.fresh *= keys.ctrl
+    keys.fresh ? LegitKeys.save()
+    // L
+    keys.k = 15
+    keys.slot = 4
+    keypress()
+    keys.fresh *= keys.ctrl
+    keys.fresh ? env.load()
+    // Show time left
+    keys.k = 44
+    keys.slot = 5
+    keypress()
+    keys.fresh ? timerequest = 3
+    :
+end
 
- lda keypress
- bpl ]rts
-
- do DebugKeys
-
- ldx develment
- beq :nogo ;GO codes work only in cheat mode
- cmp #"0"
- bcc :nogo
- cmp #"9"+1
- bcs :nogo
-
-* We have a keypress 0-9
-* Check if it follows a "GO" key sequence
-
- lda #C_go0
- ldx #>C_go0
- jsr checkcode
- bne :nogo0
- lda #0 ;1st digit
-:golevel clc
- adc keypress
- sec
- sbc #"0" ;2-key value
-
- cmp #4 ;only levels 4-12 accessible
- bcc ]rts
- cmp #13
- bcs ]rts
- sta NextLevel
- jsr shortentime
-]rts rts
-
-:nogo0 lda #C_go1
- ldx #>C_go1
- jsr checkcode
- bne :nogo
- lda #10
- bne :golevel
-
- fin
-
-* Normal key handling
-
-:nogo lda keypress
- jsr addkey ;Add key to kbd buffer
-
- do FinalDisk
- else
-
-* Set development flag?
-
- lda #C_devel
- ldx #>C_devel
- jsr checkcode
- bne :1
- lda #1
- sta develment
- jmp gtone
-:1
- fin
-
-* Skip to next level?
-
- lda #C_skip
- ldx #>C_skip
- jsr checkcode
- bne :2
- lda #3 ;up to level 4
- ldx develment
- beq :limit
- lda #11 ;or level 12 in cheat mode
-:limit cmp level
- bcc :2
- inc NextLevel
-
- jsr shortentime
-:2
- fin
-
-* Special keys
-
- jsr LegitKeys
-
- jsr DevelKeys
-
- jsr TempDevel
-
-]rts rts
-
-*-------------------------------
-*
-*  L E G I T   K E Y S
-*
-*-------------------------------
-LegitKeys
- lda keypress
- cmp #kfreeze
- bne :1
- jmp freeze
-
-:1 cmp #krestart
- bne :1a
- jmp goattract ;in topctrl
-
-:1a cmp #kabort
- bne :1b
- jmp restart
-
-:1b do EditorDisk
- cmp #kreturn
- bne :2
- jmp gobuild
- fin
-
-* Keyboard/joystick
-
-:2 cmp #ksetkbd
- bne :30
- lda #0
- sta joyon
-]sk1 jmp gtone
-
-:30 cmp #ksetjstk
- bne :31
- jsr setcenter
- jmp ]sk1
-
-:31 cmp #kflipx
- bne :32
- lda jhoriz
- eor #1
- sta jhoriz
- bpl ]sk1
-
-:32 cmp #kflipy
- bne :3
- lda jvert
- eor #1
- sta jvert
- bpl ]sk1
-
-* Sound on/off
-
-:3 cmp #ksound
- bne :16
-]togsound
- jsr zerosound
- lda soundon
- eor #1
- sta soundon
- bne ]sk1
- rts
-
-:16 cmp #kmusic
- bne :26
- lda musicon
- eor #1
- sta musicon
- bne ]sk1
- rts
-
-:26 cmp #kversion
- bne :17
- jmp dispversion ;display version #
-
-* Save/load game
-
-:17 cmp #ksavegame
- bne :18
- lda level
- sta SavLevel
- jmp DoSaveGame
-
-* Show time left
-
-:18 cmp #kshowtime
- bne :19
- lda #3
- sta timerequest
- rts
-
-:19
-]rts rts
+// PORT: a whole snapshot (the original's DoSaveGame keeps level, strength and time)
+LegitKeys.save()
+    env.save(keys.loaded)
+    // a held Ctrl-L doesn't load again
+    keys.loaded ? keydown[4] = 1
+    keys.loaded = 0
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -705,304 +573,176 @@ C_tina rev "TINA"
 
  fin
 
-*-------------------------------
-*
-*  K R E A D
-*
-*  Keyboard player control
-*
-*  (Register a keypress for as long as key is held down)
-*
-*  Out: kbdX, kbdY
-*
-*-------------------------------
-KREAD
- lda #0
- sta kbdX
- sta kbdY
+*/
+//-------------------------------
+//
+//  K R E A D
+//
+//  Keyboard player control
+//
+//  (Register a keypress for as long as key is held down)
+//
+//  PORT: MS-DOS keys: arrows, Home/PgUp (up-left/up-right), keypad 1-9, shift = button;
+//  keys held together add up
+//
+//  Out: kbdX, kbdY, BTN0
+//
+//-------------------------------
+KREAD()
+    // left, home, keypad 7, 4, 1
+    kread.l = kbd[80]:m2 ^* kbd[74]:m2 ^* kbd[95]:m2 ^* kbd[92]:m2 ^* kbd[89]:m2
+    // right, page up, keypad 9, 6, 3
+    kread.r = kbd[79]:m2 ^* kbd[75]:m2 ^* kbd[97]:m2 ^* kbd[94]:m2 ^* kbd[91]:m2
+    // up, home, page up, keypad 7, 8, 9
+    kread.u = kbd[82]:m2 ^* kbd[74]:m2 ^* kbd[75]:m2 ^* kbd[95]:m2 ^* kbd[96]:m2 ^* kbd[97]:m2
+    // down, keypad 1, 2, 3, 5
+    kread.d = kbd[81]:m2 ^* kbd[89]:m2 ^* kbd[90]:m2 ^* kbd[91]:m2 ^* kbd[93]:m2
+    kbdX = kread.r - kread.l
+    kbdY = kread.d - kread.u
+    BTN0 = kbd[225]:m2 ^* kbd[229]:m2
+    :
+end
 
- lda keypress
- bmi :cont ;fresh press
+//-------------------------------
+FACEJSTK()
+    // reverse jstk x
+    JSTKX =- JSTKX
+    // & switch clrF/clrB
+    : swap(clrF, clrB)
+end
 
- ldx keydown
- bpl ]rts ;No fresh press & no key down
+//-------------------------------
+//
+//  Note: Jstk-push flags are saved as if back = R, fwd = L
+//  (i.e., char is facing L)
+//
+//-------------------------------
+SAVESELECT()
+    : block(5, copy, clrSEL[]:i, clr[]:i)
+end
 
- ora #$80 ;stale press, key still down
-:cont
- cmp #kleft
- beq :left
- cmp #kleft-SHIFT
- bne :1
+//-------------------------------
+LOADSELECT()
+    : block(5, copy, clr[]:i, clrSEL[]:i)
+end
 
-:left lda #-1
-:setx sta kbdX
- rts
+//-------------------------------
+SAVEDESEL()
+    : block(5, copy, clrDESEL[]:i, clr[]:i)
+end
 
-:1 cmp #kright
- beq :right
- cmp #kright-SHIFT
- bne :2
+//-------------------------------
+LOADDESEL()
+    : block(5, copy, clr[]:i, clrDESEL[]:i)
+end
 
-:right lda #1
- bne :setx
+//-------------------------------
+INITINPUT()
+    block(5, 0, 1, copy, clrDESEL[]:i, 0)
+    : block(5, 0, 1, copy, clrSEL[]:i, 0)
+end
 
-:2 cmp #kup
- beq :up
- cmp #kup-SHIFT
- bne :3
+//-------------------------------
+//
+//  C L E A R   J O Y S T I C K
+//
+//  In/out: JSTKX, JSTKY, btn
+//          clrF-B-U-D-btn
+//
+//  clr = 0: no press
+//  clr = 1: used press
+//  clr = -1: unused press
+//
+//  Assume char is facing L
+//
+//-------------------------------
+//
+//  Input consists of 5 "buttons": forward, back, up, down,
+//  and the real button.  Each button has its own "clr" flag:
+//  clrF,B,U,D & btn.
+//
+//  When ClrJstk sees a button down:
+//    If clr = 1 or -1... leave it alone
+//    If clr = 0... set clr = -1
+//
+//  When ClrJstk sees a button up:
+//    If clr = 0 or -1... leave it alone
+//    If clr = 1... set clr = 0
+//
+//  When GenCtrl acts on a button press, it sets clr = 1.
+//
+//-------------------------------
+CLRJSTK()
+    // jstk fwd?
+    clrjstk.i = 0
+    clrjstk.down = JSTKX < 0
+    clrjstk()
+    clrjstk.i = 1
+    clrjstk.down = JSTKX == 1
+    clrjstk()
+    clrjstk.i = 2
+    clrjstk.down = JSTKY < 0
+    clrjstk()
+    clrjstk.i = 3
+    clrjstk.down = JSTKY == 1
+    clrjstk()
+    clrjstk.i = 4
+    clrjstk.down = btn
+    : clrjstk()
+end
 
-:up lda #-1
-:sety sta kbdY
- rts
+// One button: clr[clrjstk.i], clrjstk.down
+clrjstk()
+    // leave it set at -1
+    tmp0 = clr[clrjstk.i]:i < 0
+    tmp0 ? :
+    // yes--if clr = 0, set clr = -1
+    clrjstk.down ? : clrjstk.yes()
+    // no--set clr = 0
+    clr[clrjstk.i]:i = 0
+    :
+end
 
-:3 cmp #kdown
- beq :down
- cmp #kdown-SHIFT
- bne :4
+clrjstk.yes()
+    tmp0 = clr[clrjstk.i]:i == 0
+    tmp0 ? clr[clrjstk.i]:i = -1
+    :
+end
 
-:down lda #1
- bne :sety
+//-------------------------------
+//
+//  Z E R O S O U N D
+//
+//  Zero sound table
+//
+//-------------------------------
+ZEROSOUND()
+    // # sounds in table
+    soundtable[0] = 0
+    :
+end
 
-:4 cmp #kupleft
- beq :ul
- cmp #kupleft-SHIFT
- bne :5
-
-:ul lda #-1
- sta kbdX
- bne :sety
-
-:5 cmp #kupright
- beq :ur
- cmp #kupright-SHIFT
- bne :6
-
-:ur lda #1
- sta kbdX
- lda #-1
- sta kbdY
- bne :sety
-:6
-
-]rts rts
-*-------------------------------
-FACEJSTK
- lda #0
- sec
- sbc JSTKX
- sta JSTKX ;reverse jstk x
-
- ldx clrF
- lda clrB
- sta clrF
- stx clrB ;& switch clrF/clrB
-
-]rts rts
-
-*-------------------------------
-*
-*  Note: Jstk-push flags are saved as if back = R, fwd = L
-*  (i.e., char is facing L)
-*
-*-------------------------------
-SAVESELECT
- ldx #4
-:loop lda clrF,x
- sta clrSEL,x
- dex
- bpl :loop
- rts
-
-*-------------------------------
-LOADSELECT
- ldx #4
-:loop lda clrSEL,x
- sta clrF,x
- dex
- bpl :loop
- rts
-
-*-------------------------------
-SAVEDESEL
- ldx #4
-:loop lda clrF,x
- sta clrDESEL,x
- dex
- bpl :loop
- rts
-
-*-------------------------------
-LOADDESEL
- ldx #4
-:loop lda clrDESEL,x
- sta clrF,x
- dex
- bpl :loop
- rts
-
-*-------------------------------
-INITINPUT
- lda #0
-
- ldx #4
-:loop sta clrDESEL,x
- sta clrSEL,x
- dex
- bpl :loop
-]rts rts
-
-*-------------------------------
-*
-*  C L E A R   J O Y S T I C K
-*
-*  In/out: JSTKX, JSTKY, btn
-*          clrF-B-U-D-btn
-*
-*  clr = 0: no press
-*  clr = 1: used press
-*  clr = -1: unused press
-*
-*  Assume char is facing L
-*
-*-------------------------------
-*
-*  Input consists of 5 "buttons": forward, back, up, down,
-*  and the real button.  Each button has its own "clr" flag:
-*  clrF,B,U,D & btn.
-*
-*  When ClrJstk sees a button down:
-*    If clr = 1 or -1... leave it alone
-*    If clr = 0... set clr = -1
-*
-*  When ClrJstk sees a button up:
-*    If clr = 0 or -1... leave it alone
-*    If clr = 1... set clr = 0
-*
-*  When GenCtrl acts on a button press, it sets clr = 1.
-*
-*-------------------------------
-CLRJSTK
- lda clrF
- bmi :1 ;leave it set at -1
-
- ldx JSTKX ;jstk fwd?
- bmi :yesF ;yes--if clr = 0, set clr = -1
-;no--set clr = 0
- lda #0
- beq :staF
-
-:yesF cmp #0
- bne :1
-
- lda #-1
-:staF sta clrF
-
-*-------------------------------
-:1 lda clrB
- bmi :2
-
- ldx JSTKX
- cpx #1
- beq :yesB
-
- lda #0
- beq :staB
-
-:yesB cmp #0
- bne :2
-
- lda #-1
-:staB sta clrB
-
-*-------------------------------
-:2 lda clrU
- bmi :3
-
- ldx JSTKY
- bmi :yesU
-
- lda #0
- beq :staU
-
-:yesU cmp #0
- bne :3
-
- lda #-1
-:staU sta clrU
-
-*-------------------------------
-:3 lda clrD
- bmi :4
-
- ldx JSTKY
- cpx #1
- beq :yesD
-
- lda #0
- beq :staD
-
-:yesD cmp #0
- bne :4
-
- lda #-1
-:staD sta clrD
-
-*-------------------------------
-:4 lda clrbtn
- bmi :5
-
- ldx btn
- bmi :yesbtn
-
- lda #0
- beq :stabtn
-
-:yesbtn cmp #0
- bne :5
-
- lda #-1
-:stabtn sta clrbtn
-
-:5
-]rts rts
-
-*-------------------------------
-*
-*  Z E R O S O U N D
-*
-*  Zero sound table
-*
-*-------------------------------
-ZEROSOUND
- lda #0 ;# sounds in table
- sta soundtable
- rts
-
-*-------------------------------
-*
-*  A D D S O U N D
-*
-*  Add sound to sound table
-*  (preserve registers)
-*
-*  In: A = sound #
-*
-*-------------------------------
-]temp1 ds 1
-
-ADDSOUND
- stx ]temp1
-
- ldx soundtable
- cpx #maxsfx
- bcs :rts ;sound table full
-
- inx
- sta soundtable,x
- stx soundtable ;# sounds in table
-
-:rts ldx ]temp1
- rts
+//-------------------------------
+//
+//  A D D S O U N D
+//
+//  Add sound to sound table
+//
+//  In: addsound.n = sound #
+//
+//-------------------------------
+ADDSOUND()
+    addsound.x = soundtable[0]
+    // sound table full
+    tmp0 = addsound.x >= maxsfx
+    tmp0 ? :
+    addsound.x += 1
+    soundtable[addsound.x] = addsound.n
+    // # sounds in table
+    soundtable[0] = addsound.x
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1322,33 +1062,29 @@ SHORTENTIME
  sta FrameCount+1
 ]rts rts
 
-*-------------------------------
-*
-* Cue song
-*
-* In: A = song #
-*     X = # of cycles within which song must be played
-*
-*-------------------------------
-CUESONG
- sta SongCue
- stx SongCount
- rts
-
-*-------------------------------
-*
-*  Strobe keyboard
-*
-*-------------------------------
-DLOOP
-STROBE jsr keys ;Detect & respond to keypresses
- jsr controller
-]rts rts
-
-
-*-------------------------------
- lst
-eof ds 1
-  usr $a9,19,$b00,*-org
- lst off
 */
+//-------------------------------
+//
+// Cue song
+//
+// In: cuesong.song = song #
+//     cuesong.count = # of cycles within which song must be played
+//
+//-------------------------------
+CUESONG()
+    SongCue = cuesong.song
+    SongCount = cuesong.count
+    :
+end
+
+//-------------------------------
+//
+//  Strobe keyboard
+//
+//  PORT: no joystick controller
+//
+//-------------------------------
+STROBE()
+    // Detect & respond to keypresses
+    : KEYS()
+end

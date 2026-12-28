@@ -1,6 +1,15 @@
 // topctrl
+topctrl.locals[1:i 1:m]
+end
+static.posn := topctrl.locals[0]:i
+static.ok := topctrl.locals[0]:m2
 
 initmaxstr := 3
+
+// message #s
+ContMsg := 2
+
+deadenough := 4
 
 //-------------------------------
 //
@@ -316,8 +325,11 @@ RESTART()
     // no opponent
     OppStrength = 0
     msgtimer = 0
-    // TODO zerosound, initCDbuf, initinput
+    ZEROSOUND()
     ZEROPEELS()
+    // initialize collision detection buffers
+    initCDbuf()
+    INITINPUT()
     gotsword = 1
     cutorder = -1
     // default opponent is guard
@@ -339,17 +351,34 @@ end
 //
 //-------------------------------
 MainLoop()
-    // TODO rnd, strobe, demokeys, misctimers
+    RND()
     ChgKidStr = 0
     ChgOppStr = 0
+    // Strobe kbd & jstk
+    STROBE()
+    // PORT: Ctrl-A (restart level), Ctrl-R (attract, TODO GOATTRACT: restarts the level too)
+    tmp0 = keys.request != 0
+    tmp0 ? : MainLoop.request()
+    // TODO demokeys
+    misctimers()
     // Determine what next frame should look like
     NextFrame()
     // Draw next frame & show it
     FrameAdv()
     env.update()
     FrameCount += 1
-    // TODO playback, zerosound, songcues; continue until we change levels (LoadNextLevel)
+    // TODO playback (Play sounds)
+    // & zero sound table
+    ZEROSOUND()
+    // Play music
+    songcues()
+    // TODO continue until we change levels (LoadNextLevel)
     : MainLoop()
+end
+
+MainLoop.request()
+    keys.request = 0
+    : RESTART()
 end
 /*
 
@@ -455,12 +484,17 @@ LoadNext1
 //
 //-------------------------------
 NextFrame()
-    // TODO animmobs, animtrans, bonesrise, checkalert
+    // Update all MOBs (falling floors)
+    ANIMMOBS()
+    // Animate transitional objects
+    ANIMTRANS()
+    // TODO bonesrise, checkalert
     // Update kid
     DoKid()
     // TODO DoShad, checkstrike, checkstab, addsfx, chgmeters
-    // Has kid moved offscreen? If so, prepare to cut to new screen
-    // TODO cutcheck (AUTO)
+    // Has kid moved offscreen?
+    CUTCHECK()
+    // If so, prepare to cut to new screen
     PrepCut()
     // TODO cutguard, level 0/6/12 specials, keeptime, showtime, time's up
     :
@@ -508,7 +542,8 @@ DoKid()
     // TODO unholy (If shadowman dies, kid dies)
     // Detect & act on commands from player
     ctrlplayer()
-    // TODO invert (screen flips back rightside up when you're dead), wtlessflash
+    // TODO invert (screen flips back rightside up when you're dead)
+    wtlessflash()
     // Skip all this if kid is on null screen:
     tmp0 = CharScrn == 0
     tmp0 ? : SAVEKID()
@@ -520,7 +555,26 @@ DoKid()
     SETUPCHAR()
     rereadblocks()
     GETEDGES()
-    // TODO firstguard, checkbarr, collisions, checkgate, checkfloor, checkpress, checkspikes, checkimpale, checkslice, shakeloose
+    // TODO firstguard (Check for collision w/guard)
+    // Check for collisions w/vertical barriers
+    CHECKBARR()
+    // React to collisions detected above
+    COLLISIONS()
+    // Knocked to side by closing gate?
+    CHECKGATE()
+    // Is there floor underfoot?  If not, fall
+    CHECKFLOOR()
+    // Is kid stepping on a pressure plate?
+    // If so, add pressplate (& whatever it triggers) to trans list.
+    CHECKPRESS()
+    // Trigger spikes?
+    CHECKSPIKES()
+    // impaled by spikes?
+    CHECKIMPALE()
+    // sliced by slicer?
+    CHECKSLICE()
+    // shake loose floors
+    shakeloose()
     // Save all changes to char data
     : SAVEKID()
 end
@@ -726,8 +780,9 @@ DoFast()
     // zero image lists
     ZEROLSTS()
     SCRNUM = VisScrn
-    // TODO addmobs (Add MOBS to object list)
     objCount = 0
+    // Add MOBS to object list
+    ADDMOBS()
     // Add characters to object list (incl. strength meters)
     addchars()
     // Assemble image lists (including objects from obj list and necessary portions of bg)
@@ -763,25 +818,21 @@ flashoff
  bpl ]rts
 :2 jmp doflashoff
 
-*-------------------------------
-*
-*  Initialize collision detection buffers
-*
-*-------------------------------
-initCDbuf
- ldx #9
- lda #$ff
-:zloop sta SNlastframe,x
- sta SNthisframe,x
- sta SNbelow,x
- sta SNabove,x
- dex
- bpl :zloop
-
- sta BlockYlast
-]rts rts
-
 */
+//-------------------------------
+//
+//  Initialize collision detection buffers
+//
+//-------------------------------
+initCDbuf()
+    // PORT: the original's $ff = no data
+    block(10, 0, 1, copy, SNlastframe[]:m2, 1)
+    block(10, 0, 1, copy, SNthisframe[]:m2, 1)
+    block(10, 0, 1, copy, SNbelow[]:m2, 1)
+    block(10, 0, 1, copy, SNabove[]:m2, 1)
+    BlockYlast = -1
+    :
+end
 //-------------------------------
 //
 //  Prepare to cut to new screen
@@ -800,21 +851,14 @@ PrepCut()
     // Get neighboring screen #s
     GETSCRNS()
     LOADKID()
-    // TODO addslicers, addtorches, crumble (Activate slicers, torches, etc.), addguard
+    ADDSLICERS()
+    ADDTORCHES()
+    // Activate slicers, torches, etc.
+    CRUMBLE()
+    // TODO addguard (Add guard (if any))
     :
 end
 
-//-------------------------------
-//
-//  Control player
-//
-//  In/out: Char vars
-//
-//-------------------------------
-ctrlplayer()
-    // TODO PlayerCtrl (CTRL)
-    :
-end
 /*
 
 *-------------------------------
@@ -839,153 +883,127 @@ YouWin jsr cutprincess
  jsr playcut ;Play cut #7
  jmp epilog ;Play epilog (& hang)
 
-*-------------------------------
-*
-*  Control player
-*
-*  In/out: Char vars
-*
-*-------------------------------
-ctrlplayer
- jsr kill0 ;If char is on screen 0, kill him off
+*/
+//-------------------------------
+//
+//  Control player
+//
+//  In/out: Char vars
+//
+//-------------------------------
+ctrlplayer()
+    // If char is on screen 0, kill him off
+    kill0()
+    // Control player
+    PLAYERCTRL()
+    // If char is still alive, return
+    CharAlive ? :
+    // When player dies, CharLife is set to 0.
+    // Inc CharLife until = #deadenough; then put up message
+    static.posn = CharPosn
+    cold()
+    // wait till char has stopped moving
+    static.ok ? : ctrlplayer.dead()
+    :
+end
 
- jsr PlayerCtrl ;Control player
+ctrlplayer.dead()
+    // cue death music
+    tmp0 = CharLife == 0
+    tmp0 ? deathsong()
+    tmp0 = CharLife >= deadenough
+    tmp0 ? : ctrlplayer.deadenough()
+    CharLife += 1
+    :
+end
 
- lda CharLife
- bmi ]rts ;If char is still alive, return
+ctrlplayer.deadenough()
+    // Your death ends demo
+    tmp0 = level == 0
+    tmp0 ? : ctrlplayer.gameover()
+    // wait for song to finish before putting up msg
+    tmp0 = SongCue != 0
+    tmp0 ? :
+    // TODO if you die with time = 0, you lose (YouLose, keeptime)
+    // Otherwise: "Press Button to Continue"
+    tmp0 = message != ContMsg
+    tmp1 = msgtimer == 0
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? ctrlplayer.contmsg()
+    // End game when msgtimer = 1
+    tmp0 = msgtimer == 1
+    tmp0 ? : ctrlplayer.gameover()
+    // Button press restarts level
+    BTN0 ? : RESTART()
+    :
+end
 
-* When player dies, CharLife is set to 0.
-* Inc CharLife until = #deadenough; then put up message
+// Put up continue message
+ctrlplayer.contmsg()
+    message = ContMsg
+    msgtimer = 255
+    :
+end
 
-:dead lda CharPosn
- jsr cold?
- bne ]rts ;wait till char has stopped moving
+// TODO GOATTRACT (title sequence); restarts the level for now
+ctrlplayer.gameover()
+    : RESTART()
+end
+//-------------------------------
+//
+// Play death song
+//
+//-------------------------------
+deathsong()
+    // if opponent was shadowman
+    tmp0 = ShadID == 1
+    tmp0 ? : deathsong.shad()
+    // was kid engaged in battle at time of death? yes--"heroic death" music
+    tmp0 = heroic != 0
+    tmp0 ? : deathsong.heroic()
+    // no--"accidental death" music
+    cuesong.song = s_Accid
+    : deathsong.cue()
+end
 
- lda CharLife
- bne :inc
- jsr deathsong ;cue death music
+deathsong.shad()
+    cuesong.song = s_Shadow
+    : deathsong.cue()
+end
 
-:inc lda CharLife
- cmp #deadenough
- bcs :deadenough
- inc CharLife
-]rts rts
+deathsong.heroic()
+    cuesong.song = s_Heroic
+    : deathsong.cue()
+end
 
-:deadenough
- lda level
- beq :gameover ;Your death ends demo
+deathsong.cue()
+    cuesong.count = 255
+    : CUESONG()
+end
+//-------------------------------
+//
+// If char is on screen 0, kill him off
+//
+//-------------------------------
+kill0()
+    CharAlive ? : kill0.alive()
+    :
+end
 
- lda SongCue
- bne ]rts ;wait for song to finish before putting up msg
-
- lda MinLeft
- ora SecLeft
- bne :timeleft
- jmp YouLose ;if you die with time = 0, you lose
-
-* Otherwise: "Press Button to Continue"
-
-:timeleft
- lda message
- cmp #ContMsg
- bne :1
- lda msgtimer
- bne :ok
-
-:1 lda #ContMsg
- sta message
- lda #255
- sta msgtimer ;Put up continue message
-
-:ok cmp #1
- beq :gameover ;End game when msgtimer = 1
-
- do FinalDisk
- else
-
- lda develment
- beq :nodevel
- lda keypress
- cmp #kresurrect
- beq :raise ;TEMP!
-:nodevel
- fin
-
- lda BTN0
- ora BTN1
- bpl ]rts
- jmp RESTART ;Button press restarts level
-
-:gameover
- do EditorDisk
- jmp RESTART
- else
- jmp GOATTRACT
- fin
-
-* Raise kid from the dead (TEMP!)
-
- do FinalDisk
- else
-:raise
- lda #0
- sta msgtimer
- sta SongCue
-
- lda #BTLtimer
- sta backtolife
-
- jsr LoadKid
-
- lda MaxKidStr
- sta ChgKidStr
-
- lda #stand
- jsr jumpseq
- jmp startkid1
-
- fin
-
-*-------------------------------
-*
-* Play death song
-*
-*-------------------------------
-deathsong
- lda ShadID
- cmp #1
- beq :shad ;if opponent was shadowman
- lda heroic ;was kid engaged in battle at time of death?
- bne :1 ;yes--"heroic death" music
- lda #s_Accid ;no--"accidental death" music
- bne :2
-:shad lda #s_Shadow
- bne :2
-:1 lda #s_Heroic
-:2 ldx #255
- jmp cuesong
-]rts rts
-
-*-------------------------------
-*
-* If char is on screen 0, kill him off
-*
-*-------------------------------
-kill0
- lda CharLife
- bpl ]rts
- lda CharScrn
- bne ]rts
- lda #Splat
- jsr addsound
- lda #100
- jsr decstr
- lda #0
- sta msgtimer
- sta CharLife
- lda #185
- sta CharPosn
-]rts rts
+kill0.alive()
+    tmp0 = CharScrn != 0
+    tmp0 ? :
+    addsound.n = Splat
+    ADDSOUND()
+    decstr.n = 100
+    DECSTR()
+    msgtimer = 0
+    CharAlive = 0
+    CharLife = 0
+    CharPosn = 185
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1017,32 +1035,33 @@ GOATTRACT
 
 :ok jmp attractmode
 
-*-------------------------------
-*
-*  Shake loose floors when character jumps
-*
-*-------------------------------
-shakeloose
- lda jarabove
- bmi :jarbelow
- bne :jarabove
-]rts rts
+*/
+//-------------------------------
+//
+// Shake loose floors
+//
+//-------------------------------
+shakeloose()
+    tmp0 = jarabove < 0
+    tmp0 ? : shakeloose.below()
+    tmp0 = jarabove != 0
+    tmp0 ? : shakeloose.above()
+    :
+end
 
-:jarbelow
- lda #0
- sta jarabove
+shakeloose.below()
+    jarabove = 0
+    shakem.y = CharBlockY
+    // shake every loose floorboard on level
+    : SHAKEM()
+end
 
- lda CharBlockY
- jmp shakem ;shake every loose floorboard on level
-
-:jarabove
- lda #0
- sta jarabove
-
- lda CharBlockY
- sec
- sbc #1
- jmp shakem
+shakeloose.above()
+    jarabove = 0
+    shakem.y = CharBlockY + -1
+    : SHAKEM()
+end
+/*
 
 *-------------------------------
 *
@@ -1131,96 +1150,77 @@ entrance
 
 ]rts rts
 
-*-------------------------------
-*
-* Play song cues
-*
-* In: SongCue (0 = none, non0 = song #)
-*     SongCount
-*
-*-------------------------------
-songcues
- do EditorDisk
- rts
- fin
+*/
+//-------------------------------
+//
+// Play song cues
+//
+//-------------------------------
+songcues()
+    tmp0 = SongCue == 0
+    tmp0 ? :
+    // no music in demo
+    tmp0 = level == 0
+    tmp0 ? :
+    tmp0 = SongCount != 0
+    tmp0 ? : songcues.cont()
+    // when SongCount reaches 0, forget it
+    SongCue = 0
+    :
+end
 
- ldx SongCue
- beq ]rts
- lda level
- beq ]rts ;no music in demo
+songcues.cont()
+    SongCount -= 1
+    // Play only one song once kid has reached stairs
+    tmp0 = KidPosn == 0
+    tmp1 = NextLevel == level
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    static.posn = KidPosn
+    static()
+    static.ok ? : songcues.kid()
+    :
+end
 
- lda SongCount
- bne :cont
- lda #0
- sta SongCue ;when SongCount reaches 0, forget it
-]rts rts
-:cont dec SongCount
+songcues.kid()
+    ShadNone ? : songcues.ok()
+    tmp0 = ShadScrn != VisScrn
+    tmp0 ? : songcues.ok()
+    static.posn = ShadPosn
+    static()
+    static.ok ? : songcues.ok()
+    :
+end
 
- lda KidPosn
- bne :1
- lda NextLevel
- cmp level
- beq ]rts ;Play only one song once kid has reached stairs
+songcues.ok()
+    // (set by animtrans if there are any slicers or other fast-moving objects
+    // that it wouldn't look good to freeze)
+    tmp0 = trobcount != 0
+    tmp0 ? :
+    tmp0 = nummob != 0
+    tmp0 ? :
+    // wait for no MOBs and no lightning
+    tmp0 = lightning != 0
+    tmp0 ? :
+    tmp0 = mergetimer > 0
+    tmp0 ? :
+    tmp0 = mergetimer < 0
+    tmp0 ? : songcues.play()
+    // & no impact stars
+    tmp0 = ChgKidStr != 0
+    tmp1 = ChgOppStr != 0
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? :
+    : songcues.play()
+end
 
-:1 lda KidPosn
- jsr static?
- bne ]rts
-
- lda ShadFace
- cmp #86 ;PORT: 86 = no character (exists m2)
- beq :ok
- lda ShadScrn
- cmp VisScrn
- bne :ok
- lda ShadPosn
- jsr static?
- bne ]rts
-:ok
- lda trobcount ;(set by animtrans if there are any
- bne ]rts ;slicers or other fast-moving objects
-;that it wouldn't look good to freeze)
- lda nummob
- bne ]rts
- lda lightning
- bne ]rts ;wait for no MOBs and no lightning
- lda mergetimer
- bmi :ok2
- bne ]rts
- lda ChgKidStr
- ora ChgOppStr
- bne ]rts ;& no impact stars
-:ok2
-
-* Prepare for minimal animation
-
- lda PAGE
- eor #$20
- sta PAGE
-
- jsr listtorches
-
-* Play song
-
- lda SongCue
- jsr minit
-
- sta $c010 ;clr kbd
-
-:loop jsr burn
- jsr musickeys
-
- jsr mplay
- cmp #0
- bne :loop
-
-:done lda #0
- sta SongCue
-
-:rtn lda PAGE
- eor #$20
- sta PAGE
-
- jmp clearjoy
+// TODO minimal animation (listtorches, burn) while the song plays (minit, mplay), clearjoy
+// PORT: until music exists, the song ends at once
+songcues.play()
+    SongCue = 0
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1352,38 +1352,53 @@ showtext jsr vblank
  lda TEXTon
 ]rts rts
 
-*-------------------------------
-*
-* Is character moving?
-*
-* In: A = CharPosn
-* Out: 0 if static, 1 if moving
-*
-*-------------------------------
-static?
- cmp #0
- beq ]ok
- cmp #15 ;stand
- beq ]ok
- cmp #229 ;brandish sword
- beq ]ok
- cmp #109 ;crouching
- beq ]ok
- cmp #171 ;en garde
- beq ]ok
- cmp #166 ;alert stand (for gd.)
- beq ]ok
-cold?
- cmp #185 ;dead
- beq ]ok
- cmp #177 ;impaled
- beq ]ok
- cmp #178 ;halves
- beq ]ok
- lda #1
- rts
-]ok lda #0
-]rts rts
+*/
+//-------------------------------
+//
+// Is char static (standing still or dead)?
+//
+// In: static.posn = frame #
+// Out: static.ok
+//
+//-------------------------------
+static()
+    static.ok = 1
+    tmp0 = static.posn == 0
+    tmp0 ? :
+    // stand
+    tmp0 = static.posn == 15
+    tmp0 ? :
+    // brandish sword
+    tmp0 = static.posn == 229
+    tmp0 ? :
+    // crouching
+    tmp0 = static.posn == 109
+    tmp0 ? :
+    // en garde
+    tmp0 = static.posn == 171
+    tmp0 ? :
+    // alert stand (for gd.)
+    tmp0 = static.posn == 166
+    tmp0 ? :
+    : cold()
+end
+
+// Is char dead (no longer moving)? Same in and out
+cold()
+    static.ok = 1
+    // dead
+    tmp0 = static.posn == 185
+    tmp0 ? :
+    // impaled
+    tmp0 = static.posn == 177
+    tmp0 ? :
+    // halves
+    tmp0 = static.posn == 178
+    tmp0 ? :
+    static.ok = 0
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1399,60 +1414,41 @@ clearjoy
  sta clrD
  jmp SaveSelect
 
-*-------------------------------
-*
-*  Misc. timers (Call every cycle)
-*
-*-------------------------------
-misctimers
- lda mergetimer
- beq :3
- bmi :3
- dec mergetimer
- bne :3
- dec mergetimer ;goes from 1 to -1
-:3
+*/
+//-------------------------------
+//
+// Misc. timers
+//
+//-------------------------------
+misctimers()
+    tmp0 = mergetimer > 0
+    tmp0 ? misctimers.merge()
+    // TODO level 8: When you've spent a certain amount of time on
+    // screen 16 once exit is open, mouse rescues you (mouserescue)
+    :
+end
 
-* Level 8: When you've spent a certain amount of time on
-* screen 16 once exit is open, mouse rescues you
+misctimers.merge()
+    mergetimer -= 1
+    // goes from 1 to -1
+    tmp0 = mergetimer == 0
+    tmp0 ? mergetimer = -1
+    :
+end
 
- lda level
- cmp #8 ;mouse level
- bne :12
- lda CharScrn
- cmp #16
- bne :12
- lda exitopen
- beq :12
- cmp #mousetimer
- bcc :11
- bne :12
-:10 jsr mouserescue
-:11 inc exitopen
-:12
-]rts rts
-
-*-------------------------------
-*
-*  Screen flashes towards end of weightlessness period
-*
-*-------------------------------
-wtlessflash
- lda weightless
- beq ]rts
- ldx #0
- sec
- sbc #1
- sta weightless
- beq :3
- ldx #$ff
- cmp #wtlflash
- bcs :3
- lda vibes
- eor #$ff
- tax
-:3 stx vibes ;Screen flashes as weightlessness ends
-]rts rts
+//-------------------------------
+//
+//  Screen flashes towards end of weightlessness period
+//
+//-------------------------------
+wtlessflash()
+    tmp0 = weightless == 0
+    tmp0 ? :
+    weightless -= 1
+    // TODO vibes (Screen flashes as weightlessness ends)
+    :
+end
+/*
 
 *-------------------------------
 * yellow copy protection

@@ -1,3 +1,9 @@
+// misc
+misc.locals[2:i 1:m]
+end
+decstr.n := misc.locals[0]:i
+decstr.lives := misc.locals[0]:m2
+
 /*
 * misc
 org = $f900
@@ -681,59 +687,49 @@ BONESRISE
 
  fin
 
-*-------------------------------
-*
-* Decrease strength by A (non-0)
-*
-* Out: non-0 if char lives, 0 if he dies
-*      ChgStrength
-*
-*-------------------------------
-DECSTR
- ldx CharID
- bne :enemy
+*/
+//-------------------------------
+//
+// Decrease strength by decstr.n (non-0)
+//
+// Out: decstr.lives if char lives
+//      ChgStrength
+//
+//-------------------------------
+DECSTR()
+    tmp0 = CharID != 0
+    tmp0 ? : DECSTR.enemy()
+    tmp0 = decstr.n >= KidStrength
+    tmp0 ? : killkid()
+    ChgKidStr = -decstr.n
+    decstr.lives = 1
+    :
+end
 
- cmp KidStrength
- bcs killkid
+DECSTR.enemy()
+    tmp0 = decstr.n >= OppStrength
+    tmp0 ? : killopp()
+    ChgOppStr = -decstr.n
+    decstr.lives = 1
+    :
+end
 
- eor #$ff
- clc
- adc #1 ;negate
- sta ChgKidStr
- rts
+//-------------------------------
+// Kill character (or opponent)
+//-------------------------------
+killkid()
+    ChgKidStr = -KidStrength
+    decstr.lives = 0
+    :
+end
 
-:enemy
- cmp OppStrength
- bcs killopp
-
- eor #$ff
- clc
- adc #1
- sta ChgOppStr
- rts
-
-*-------------------------------
-* Kill character (or opponent)
-* Return A = 0
-*-------------------------------
-killkid
- lda #0
- sec
- sbc KidStrength
- sta ChgKidStr
-
- lda #0
-]rts rts
-
-*-------------------------------
-killopp
- lda #0
- sec
- sbc OppStrength
- sta ChgOppStr
-
- lda #0
-]rts rts
+//-------------------------------
+killopp()
+    ChgOppStr = -OppStrength
+    decstr.lives = 0
+    :
+end
+/*
 
 
 *-------------------------------

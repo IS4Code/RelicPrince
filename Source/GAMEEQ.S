@@ -48,7 +48,13 @@ CharAlive := Char[15]:m2                // the original's CharLife = -1
 
 Op[16:i 16:m]
 end
+OpPosn := Op[0]:i
+OpX := Op[1]:i
+OpFace := Op[3]:m2
+OpAction := Op[6]:i
 OpSeq := Op[9]:i
+OpScrn := Op[11]:i
+OpID := Op[13]:i
 Kid[16:i 16:m]
 end
 KidPosn := Kid[0]:i
@@ -60,12 +66,24 @@ KidBlockX := Kid[4]:i
 KidBlockY := Kid[5]:i
 KidAction := Kid[6]:i
 KidScrn := Kid[11]:i
+KidLife := Kid[15]:i
+KidAlive := Kid[15]:m2
 
 Shad[16:i 16:m]
 end
+ShadPosn := Shad[0]:i
+ShadX := Shad[1]:i
+ShadY := Shad[2]:i
+ShadFace := Shad[3]:m2
 ShadNone := Shad[0]:m2
+ShadBlockY := Shad[5]:i
+ShadAction := Shad[6]:i
+ShadSeq := Shad[9]:i
 ShadScrn := Shad[11]:i
 ShadID := Shad[13]:i
+ShadSword := Shad[14]:m2
+ShadLife := Shad[15]:i
+ShadAlive := Shad[15]:m2
 
 //-------------------------------
 //
@@ -88,7 +106,7 @@ BGTABLE := gameglobals[0]:s             // background image set of BGset1
 //
 //-------------------------------
 // PORT: invert (upside down), weightless, gotsword etc. are flags or counters kept as in the original for now
-game[53:i 2:m]
+game[53:i 3:m]
 end
 CDLeftEj := game[0]:i
 CDRightEj := game[1]:i
@@ -145,6 +163,78 @@ blackflag := game[51]:i
 invert := game[52]:i
 alertguard := game[0]:m2
 gotsword := game[1]:m2
+RNDseed := game[2]:m256                 // RND's LCG state
+
+// Joystick-push flags of the selected device, as if the char faced L (CLRJSTK)
+// 0 = no press, 1 = used press, -1 = unused press
+clr[5:i]
+end
+clrF := clr[0]:i
+clrB := clr[1]:i
+clrU := clr[2]:i
+clrD := clr[3]:i
+clrbtn := clr[4]:i
+clrSEL[5:i]
+end
+clrDESEL[5:i]
+end
+
+// Control and collision globals
+control[32:i 6:m]
+end
+collX := control[0]:i
+blockid := control[1]:i
+blocky := control[2]:i
+savekidx := control[3]:i
+endrange := control[4]:i
+begrange := control[5]:i
+bufindex := control[6]:i
+blockedge := control[7]:i
+collideL := control[8]:i                // block 0-9 of the collision with a barrier's L edge
+collideR := control[9]:i
+AMtimer := control[10]:i
+rjumpflag := control[11]:i
+refract := control[12]:i
+gdtimer := control[13]:i
+guardprog := control[14]:i
+milestone := control[15]:i
+BlockYthis := control[16]:i
+BlockYlast := control[17]:i
+MaxOppStr := control[18]:i
+justblocked := control[19]:i
+lastpotion := control[20]:i
+tempright := control[21]:i
+distfallen := control[22]:i
+SongCue := control[23]:i                // song # to play, 0 = none
+SongCount := control[24]:i              // # of cycles within which song must be played
+message := control[25]:i
+timerequest := control[26]:i
+NextTimeMsg := control[27]:i
+MinLeft := control[28]:i
+SecLeft := control[29]:i
+collidedL := control[0]:m2              // collideL valid (the original's collideL >= 0)
+collidedR := control[1]:m2
+ManCtrl := control[2]:m2                // opponent under manual control
+
+// Collision detection buffers per block 0-9 (COLL)
+// SN: screen, m2 no data (the original's $ff); CD: m2 barrier's L edge left of char's R edge at 0-9,
+// barrier's R edge right of char's L edge at 10-19 (the original's nybbles; both = overlapping)
+SNthisframe[10:i 10:m]
+end
+SNlastframe[10:i 10:m]
+end
+SNbelow[10:i 10:m]
+end
+SNabove[10:i 10:m]
+end
+CDthisframe[20:m]
+end
+CDlastframe[20:m]
+end
+CDbelow[20:m]
+end
+CDabove[20:m]
+end
 
 // Character as drawn (FCharX: 280-res pixels; FCharFace left)
 FCharVars[9:i 1:m]
@@ -223,32 +313,44 @@ TypeComix := 5
 
 //-------------------------------
 //
+//  Transitional objects (TROBs) and moving objects (MOBs)
+//  Element 0 of each list is the current object
+//
+//-------------------------------
+// PORT EXT: fixed list sizes (trobspace, mobspace) could become resizable
+trobspace := 32
+mobspace := 16
+maxsfx := 32
+
+mobtables[225:i]
+end
+trlocs := &mobtables[0]:i               // block (0-29)
+trscrns := &mobtables[32]:i             // screen (1-24)
+trdirecs := &mobtables[64]:i            // direction (meaning per object); -1 = stopped, removed next cycle
+mobxs := &mobtables[96]:i               // byte column (0-39)
+mobys := &mobtables[112]:i
+mobscrns := &mobtables[128]:i
+mobvels := &mobtables[144]:i
+mobtypes := &mobtables[160]:i           // 0 = falling floor (only type)
+moblevels := &mobtables[176]:i          // row (0-2)
+soundtable := &mobtables[192]:i
+trobcount := mobtables[224]:i
+trloc := mobtables[0]:i
+trscrn := mobtables[32]:i
+trdirec := mobtables[64]:i
+mobx := mobtables[96]:i
+moby := mobtables[112]:i
+mobscrn := mobtables[128]:i
+mobvel := mobtables[144]:i
+mobtype := mobtables[160]:i
+moblevel := mobtables[176]:i
+
+//-------------------------------
+//
 //  Not ported yet
 //
 //-------------------------------
 /*
- dum mobtables
-
-* PORT EXT: fixed list sizes (trobspace, mobspace) could become resizable
-trobspace = $20
-mobspace = $10
-maxsfx = $20
-
-trloc ds trobspace ;PORT: block i (0-29)
-trscrn ds trobspace ;PORT: screen i (1-24)
-trdirec ds trobspace ;PORT: direction i (meaning per object); -1 = stopped, removed next cycle -> m2
-
-mobx ds mobspace ;PORT: byte column 0-39 (i)
-moby ds mobspace
-mobscrn ds mobspace
-mobvel ds mobspace
-mobtype ds mobspace ;PORT: 0 = falling floor (only type)
-moblevel ds mobspace ;PORT: row i (0-2)
-
-soundtable ds maxsfx
-
-trobcount ds 1
-
 * PORT: original savegame (level, strength, timer); env.save replaces it ("save less" later)
  dum savedgame
 
@@ -285,7 +387,6 @@ xdiff ds 2 ;PORT: 16-bit signed -> i
 ydiff ds 2 ;PORT: 16-bit signed -> i
 xdir ds 1
 ydir ds 1
-RNDseed ds 1 ;PORT: RND is seed*5+23 mod 256, an LCG on bytes: m256 is its algebra
 PlayCount ds 1
 refract ds 1
 lastcmd ds 1

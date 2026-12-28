@@ -121,7 +121,7 @@ VBLvect jmp VBLANK ;changed by InitVBLANK if IIc
  put soundnames
  lst off
 */
-grafix.locals[10:i 1:m]
+grafix.locals[11:i 1:m]
 end
 index := grafix.locals[0]:i
 addlist.n := grafix.locals[1]:i
@@ -132,6 +132,7 @@ dimchar.table := grafix.locals[6]:i
 dimchar.width := grafix.locals[7]:i
 dimchar.height := grafix.locals[8]:i
 cvtx.x := grafix.locals[9]:i
+rnd.v := grafix.locals[10]:i
 addmid.char := grafix.locals[0]:m2
 
 /*
@@ -790,54 +791,25 @@ ZEROPEEL()
     PEELBUF = 0
     :
 end
+
+//-------------------------------
+//
+//  Get input from selected device
+//
+//  PORT: keyboard only; the joystick (GETDESEL, second player under ManCtrl) is dropped
+//
+//  In: kbdX, kbdY, BTN0
+//
+//  Out: JSTKX, JSTKY, btn
+//
+//-------------------------------
+GETSELECT()
+    JSTKX = kbdX
+    JSTKY = kbdY
+    btn = BTN0
+    :
+end
 /*
-
-*-------------------------------
-*
-*  Joystick/keyboard routines
-*
-*-------------------------------
-*
-*  Get input from selected/deselected device
-*
-*  In: kbdX, kbdY, joyX, joyY, BTN0, BTN1, ManCtrl
-*
-*  Out: JSTKX, JSTKY, btn
-*
-*-------------------------------
-GETSELECT
- lda joyon ;joystick selected?
- bne getjoy ;yes--use jstk
- beq getkbd ;no--use kbd
-
-GETDESEL
- lda joyon
- bne getkbd
- beq getjoy
-
-getjoy lda joyX
- sta JSTKX
- lda joyY
- sta JSTKY
-
- lda BTN1
- ldx ManCtrl ;When manual ctrl is on, btn 0 belongs
- bmi :1 ;to kbd and btn 1 to jstk.  With manual ctrl
- ora BTN0 ;off, btns can be used interchangeably.
-:1 sta btn
- rts
-
-getkbd lda kbdX
- sta JSTKX
- lda kbdY
- sta JSTKY
-
- lda BTN0
- ldx ManCtrl
- bmi :1
- ora BTN1
-:1 sta btn
-]rts rts
 
 *-------------------------------
 *
@@ -1154,24 +1126,23 @@ COPYSCRN
 
  jmp copy2000
 
-*-------------------------------
-*
-*  Generate random number
-*
-*  RNDseed := (5 * RNDseed + 23) mod 256
-*
-*-------------------------------
-RND
-* PORT: gameplay randomness: keep the LCG on m256
- lda RNDseed
- asl
- asl
- clc
- adc RNDseed
- clc
- adc #23
- sta RNDseed
-]rts rts
+*/
+//-------------------------------
+//
+//  Generate random number
+//
+//  RNDseed := (5 * RNDseed + 23) mod 256
+//
+//  Out: rnd.v (0-255)
+//
+//-------------------------------
+RND()
+    RNDseed *= 5
+    RNDseed += 23
+    rnd.v = RNDseed
+    :
+end
+/*
 
 *-------------------------------
 *

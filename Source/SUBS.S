@@ -1,3 +1,16 @@
+// subs
+subs.locals[6:i]
+end
+tempstate := subs.locals[2]:i
+addtorches.y := subs.locals[3]:i
+addslicers.y := subs.locals[3]:i
+addslicers.end := subs.locals[4]:i
+removeobj.potion := subs.locals[5]:i    // -1 = sword
+
+mirscrn := 4
+mirx := 4
+miry := 0                               // also in topctrl, auto
+
 /*
 * subs
 DemoDisk = 0
@@ -57,11 +70,6 @@ org = $e000
  lst off
 
 *-------------------------------
- dum $f0
-]Xcount ds 1
-]Xend ds 1
-tempstate ds 1
- dend
 
 
 POPside1 = $a9
@@ -75,9 +83,6 @@ TimeMsg = 3
 
 timemsgtimer = 20
 
-mirscrn = 4
-mirx = 4
-miry = 0 ;also in topctrl, auto
 
 *-------------------------------
  do CheckTimer
@@ -106,83 +111,82 @@ SceneCount ds 2
 *-------------------------------
 ]rts rts
 
-CRUMBLE
- lda level
- cmp #13
- bne ]rts
- lda VisScrn
- cmp #23
- beq :1
- cmp #16
- bne ]rts
-;Trigger blocks 2-7 on bottom row of scrn above
-:1 lda scrnAbove
- sta tempscrn
- lda #2
- sta tempblocky
- ldx #7
-:loop stx tempblockx
- jsr :trigloose
- ldx tempblockx
- dex
- cpx #2
- bcs :loop
-]rts rts
+*/
+//-------------------------------
+// Level 13 only:  When you enter, trigger loose floors on
+// screen above
+//-------------------------------
+CRUMBLE()
+    tmp0 = level != 13
+    tmp0 ? :
+    tmp0 = VisScrn == 23
+    tmp0 ? : CRUMBLE.l1()
+    tmp0 = VisScrn != 16
+    tmp0 ? :
+    : CRUMBLE.l1()
+end
 
-:trigloose
- jsr rdblock1
- cmp #loose
- bne ]rts
- jsr rnd
- and #$0f
- eor #$ff
- clc
- adc #1
- jmp breakloose1
+// Trigger blocks 2-7 on bottom row of scrn above
+CRUMBLE.l1()
+    tempscrn = scrnAbove
+    tempblocky = 2
+    tempblockx = 7
+    : CRUMBLE.loop()
+end
 
-*-------------------------------
-* Add all flasks & torches on VisScrn to trans list
-* & swords
-*-------------------------------
-ADDTORCHES
- lda VisScrn
- jsr calcblue
+CRUMBLE.loop()
+    CRUMBLE.trigloose()
+    tempblockx -= 1
+    tmp0 = tempblockx >= 2
+    tmp0 ? : CRUMBLE.loop()
+    :
+end
 
- ldy #29
-:loop lda (BlueType),y
- and #idmask ;PORT: objid
- cmp #torch
- bne :c1
- tya
- pha
- lda VisScrn
- jsr trigtorch
- pla
- tay
- bpl :cont
+CRUMBLE.trigloose()
+    RDBLOCK1()
+    tmp0 = rdblock.id != loose
+    tmp0 ? :
+    // initial state -(rnd & 15) as a byte
+    RND()
+    breakloose1.state = rnd.v % 16
+    breakloose1.flag = 0
+    tmp0 = breakloose1.state != 0
+    tmp0 ? : CRUMBLE.wiggle()
+    : BREAKLOOSE1()
+end
 
-:c1 cmp #flask
- bne :c2
- tya
- pha
- lda VisScrn
- jsr trigflask
- pla
- tay
- bpl :cont
+CRUMBLE.wiggle()
+    breakloose1.state = 128 - breakloose1.state
+    breakloose1.flag = 1
+    : BREAKLOOSE1()
+end
 
-:c2 cmp #sword
- bne :cont
- tya
- pha
- lda VisScrn
- jsr trigsword
- pla
- tay
-:cont dey
- bpl :loop
+//-------------------------------
+// Add all flasks & torches on VisScrn to trans list
+// & swords
+//-------------------------------
+ADDTORCHES()
+    CALCBLUE.scrn = VisScrn
+    CALCBLUE()
+    addtorches.y = 29
+    : ADDTORCHES.loop()
+end
 
-]rts rts
+ADDTORCHES.loop()
+    bluey = addtorches.y
+    trigtorch.scrn = VisScrn
+    tmp0 = BLUETYPE[blue + bluey]:i == torch
+    tmp0 ? TRIGTORCH()
+    tmp0 = BLUETYPE[blue + bluey]:i == flask
+    tmp0 ? TRIGFLASK()
+    tmp0 = BLUETYPE[blue + bluey]:i == sword
+    tmp0 ? TRIGSWORD()
+    addtorches.y -= 1
+    tmp0 = addtorches.y >= 0
+    tmp0 ? : ADDTORCHES.loop()
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -242,62 +246,63 @@ LRCLSE
 
  jmp lrcls
 
-*-------------------------------
-* Add all slicers on CharBlockY to trans list
-*-------------------------------
-slicetimer = 15 ;from mover
-slicersync = 3 ;# frames out of sync
+*/
+//-------------------------------
+// Add all slicers on CharBlockY to trans list
+//-------------------------------
+// # frames out of sync
+slicersync := 3
 
-ADDSLICERS
- lda #slicetimer
- sta tempstate
+ADDSLICERS()
+    tempstate = slicetimer
+    CALCBLUE.scrn = CharScrn
+    CALCBLUE()
+    tmp0 = CharBlockY < 0
+    tmp0 ? :
+    tmp0 = CharBlockY >= 3
+    tmp0 ? :
+    addslicers.y = CharBlockY * 10
+    addslicers.end = addslicers.y + 10
+    : ADDSLICERS.loop()
+end
 
- lda CharScrn
- jsr calcblue
+ADDSLICERS.loop()
+    bluey = addslicers.y
+    tmp0 = BLUETYPE[blue + bluey]:i == slicer
+    tmp0 ? ADDSLICERS.check()
+    addslicers.y += 1
+    tmp0 = addslicers.y < addslicers.end
+    tmp0 ? : ADDSLICERS.loop()
+    :
+end
 
- ldy CharBlockY
- cpy #3
- bcs ]rts
+ADDSLICERS.check()
+    tmp0 = BLUESPEC[blue + bluey]:i == 0
+    tmp0 ? : ADDSLICERS.ok()
+    // in mid-slice--leave it alone
+    tmp0 = BLUESPEC[blue + bluey]:i < slicerRet
+    tmp0 ? :
+    : ADDSLICERS.ok()
+end
 
- lda Mult10,y
- tay
- clc
- adc #10
- sta :sm+1
-:loop
- lda (BlueType),y
- and #idmask ;PORT: objid
- cmp #slicer
- bne :cont
+ADDSLICERS.ok()
+    // keep the flag
+    trigslicer.flag = BLUESPEC[blue + bluey]:m2
+    trigslicer.state = tempstate
+    // trigger slicer
+    TRIGSLICER()
+    : getnextstate()
+end
 
- lda (BlueSpec),y
- tax
- and #$7f
- beq :ok
- cmp #slicerRet
- bcc :cont ;in mid-slice--leave it alone
-:ok txa
- and #$80 ;get hibit
- ora tempstate
- jsr trigslicer ;trigger slicer
- jsr getnextstate
-
-:cont iny
-:sm cpy #0
- bcc :loop
-
-]rts rts
-
-getnextstate
- lda tempstate
- sec
- sbc #slicersync
- cmp #slicerRet
- bcs :ok
- clc
- adc #slicetimer+1-slicerRet
-:ok sta tempstate
-]rts rts
+getnextstate()
+    tempstate -= slicersync
+    tmp0 = tempstate >= slicerRet
+    tmp0 ? :
+    // slicetimer+1-slicerRet
+    tempstate += 10
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1368,70 +1373,73 @@ SHOWTIME
  sta msgtimer
  rts
 
-*-------------------------------
-* Add lowering-gate sound (only when gate is visible)
-* In: A = state
-*-------------------------------
-ADDLOWERSOUND
- lsr
- bcc ]rts ;alt frames
+*/
+//-------------------------------
+// Add lowering-gate sound (only when gate is visible)
+// In: state (MOVER)
+//-------------------------------
+ADDLOWERSOUND()
+    // alt frames
+    tmp0:i = state % 2
+    tmp0 = tmp0:i == 0
+    tmp0 ? :
+    tmp0 = level != 3
+    tmp0 ? : ADDLOWERSOUND.n()
+    // Exception: Level 3, screen 2
+    tmp0 = trscrn == 2
+    tmp0 ? : ADDLOWERSOUND.y()
+    : ADDLOWERSOUND.n()
+end
 
- lda level
- cmp #3
- bne :n
- lda trscrn
- cmp #2 ;Exception: Level 3, screen 2
- beq :y
-:n lda trscrn
- cmp scrnLeft
- bne :1
- ldy trloc
- cpy #9
- beq :y
- cpy #19
- beq :y
- cpy #29
- beq :y ;visible to left
-]rts rts
+ADDLOWERSOUND.n()
+    tmp0 = trscrn != scrnLeft
+    tmp0 ? : ADDLOWERSOUND.l1()
+    // visible to left
+    tmp0:i = trloc % 10
+    tmp0 = tmp0:i == 9
+    tmp0 ? : ADDLOWERSOUND.y()
+    :
+end
 
-:1 cmp VisScrn
- bne ]rts
- ldy trloc
- cpy #9
- beq ]rts
- cpy #19
- beq ]rts
- cpy #29
- beq ]rts
+ADDLOWERSOUND.l1()
+    tmp0 = trscrn != VisScrn
+    tmp0 ? :
+    tmp0:i = trloc % 10
+    tmp0 = tmp0:i == 9
+    tmp0 ? :
+    : ADDLOWERSOUND.y()
+end
 
-:y lda #LoweringGate
- jmp addsound
+ADDLOWERSOUND.y()
+    addsound.n = LoweringGate
+    : ADDSOUND()
+end
 
-*-------------------------------
-*
-* Remove object
-*
-* In: A = lastpotion
-*
-*-------------------------------
-REMOVEOBJ
- sta lastpotion
-
- ldx #1
- stx clrbtn
-
- lda #floor
- sta (BlueType),y ;remove object
- lda #0
- sta (BlueSpec),y
-
- lda #35 ;TEMP
- sta height
-
- lda #2
- clc
- jsr markwipe
- jmp markred
+//-------------------------------
+//
+// Remove object
+//
+// In: rdblock results; removeobj.potion = lastpotion
+//
+//-------------------------------
+REMOVEOBJ()
+    lastpotion = removeobj.potion
+    clrbtn = 1
+    // remove object
+    BLUETYPE[blue + rdblock.index]:i = floor
+    BLUETYPE[blue + rdblock.index]:m2 = 0
+    BLUESPEC[blue + rdblock.index]:i = 0
+    BLUESPEC[blue + rdblock.index]:m2 = 0
+    BLUEPOTION[blue + rdblock.index]:i = 0
+    // TEMP
+    height = 35
+    indexblock.y = rdblock.index
+    indexblock.os = 0
+    mark.value = 2
+    MARKWIPE()
+    : MARKRED()
+end
+/*
 
 *-------------------------------
 *
@@ -1661,31 +1669,18 @@ DEADENEMY
  jsr rdblock
  jmp pushpp ;open exit
 
-*-------------------------------
-*  Mirror appears (called by MOVER when exit opened)
-*-------------------------------
-MIRAPPEAR
- do DemoDisk
- rts
- else
-
- lda level
- cmp #4
- bne ]rts
-
- lda #mirscrn
- ldx #mirx
- ldy #miry
- jsr rdblock
- lda #mirror
- sta (BlueType),y
- rts
-
- fin
-
-*-------------------------------
- lst
- ds 1
- usr $a9,20,$400,*-org
- lst off
 */
+//-------------------------------
+//  Mirror appears (called by MOVER when exit opened)
+//-------------------------------
+MIRAPPEAR()
+    tmp0 = level != 4
+    tmp0 ? :
+    rdblock.scrn = mirscrn
+    rdblock.x = mirx
+    rdblock.y = miry
+    RDBLOCK()
+    BLUETYPE[blue + rdblock.index]:i = mirror
+    BLUETYPE[blue + rdblock.index]:m2 = 0
+    :
+end

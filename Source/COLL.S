@@ -1,989 +1,885 @@
-/*
-* coll
-org = $4500
- tr on
- lst off
-*-------------------------------
-*
-*  PRINCE OF PERSIA
-*  Copyright 1989 Jordan Mechner
-*
-*-------------------------------
- org org
-
- jmp CHECKBARR
- jmp COLLISIONS
- jmp GETFWDDIST
- jmp CHECKCOLL
- jmp ANIMCHAR
-
- jmp CHECKSLICE
- jmp CHECKSLICE2
- jmp markmeters ;temp
- jmp CHECKGATE
- jmp firstguard ;temp
-
- jmp ENEMYCOLL
-
-*-------------------------------
- lst
- put eq
- lst
- put gameeq
- lst
- put seqdata
- lst
- put soundnames
- lst
- put movedata
- lst off
-
- dum $f0
-ztemp ds 1
-CollFace ds 1
-tempobjid ds 1
-tempstate ds 1
- dend
-
-*-------------------------------
-*  Distance in pixels from either edge of block to barrier
-*  BarL + BarR + BarWidth == 14
-*
-*  Indexed by barrier code:
-*  0 = clear, 1 = panel/gate, 2 = flask, 3 = mirror/slicer
-*  4 = block
-
-BarL db 0,12,2,0,0
-BarR db 0,0,9,11,0
-
-*-------------------------------
-DeathVelocity = 33
-OofVelocity = 22
-
-gatemargin = 6 ;higher = more generous
-
-]rts rts
-*-------------------------------
-*
-*  C H E C K  B A R R I E R
-*
-*  Check for collisions with vertical barriers
-*
-*-------------------------------
-CHECKBARR
- lda #-1 ;"no-collision" flag
- sta collideL
- sta collideR
-
-* Check for situations where character is temporarily
-* "collision-proof"
-
- lda CharAction
- cmp #7 ;turning?
- beq ]rts
-
-* Initialize CD/SN buffers
-* (Copy "lastframe" data from "thisframe", "above", or "below";
-* init "thisframe" with FF)
-
- lda CharBlockY
- sta BlockYthis
-
- jsr initCDbufs
-
- lda BlockYthis
- sta BlockYlast
-
-* Get beginning & end of range
-
- lda CDRightEj
- jsr getblockxp
- clc
- adc #2
- cmp #11
- bcc :ok
- lda #11
-  ;Last (rightmost) block in range +1
-:ok sta endrange
-
- lda CDLeftEj
- jsr getblockxp
- tax
- dex ;First (leftmost) block in range
- stx begrange
-
-* Get CD & SN data for every block in range [begrange..endrange]
-* on this level (BlockYthis) and on levels below & above
-
-* This level...
-
- lda BlockYthis
- sta blocky
-
- lda #SNthisframe
- ldx #CDthisframe
- jsr getCData
-
-* Level below...
-
- lda BlockYthis
- clc
- adc #1
- sta blocky
-
- lda #SNbelow
- ldx #CDbelow
- jsr getCData
-
-* ...and level above
-
- lda BlockYthis
- sec
- sbc #1
- sta blocky
-
- lda #SNabove
- ldx #CDabove
- jsr getCData
-
-* Got new data... now compare thisframe with lastframe
-* If a nybble has changed from 0 to 1, we have a collision.
-
- ldx #9
-:loop2
- lda SNthisframe,x
- bmi :no ;ff = no data for this frame
- cmp SNlastframe,x
- bne :no ;no corresponding data for last frame
-
- lda CDlastframe,x
- and #$0f ;low nybble first (L edge of barr)
- bne :noL
-
- lda CDthisframe,x
- and #$0f
- beq :noL
-
- stx collideL ;We have collision w/ L edge
-;x = block # (0-9)
-
-:noL lda CDlastframe,x
- and #$f0 ;hi nybble (R edge of barr)
- bne :noR
-
- lda CDthisframe,x
- and #$f0
- beq :noR
-
- stx collideR ;collision w/ R edge
-:noR
-:no dex
- bpl :loop2
-
- ldx collideL
- ldy collideR
-
-]rts rts
-
-*-------------------------------
-*
-*  G E T  C D A T A
-*
-*  Get "thisframe" data for specified blocky
-*
-*-------------------------------
-getCData
- sta :smodSN+1
- stx :smodCD+1
-
- lda begrange
- jsr getblockej ;left edge of block
- clc
- adc #angle ;perspective
- sta blockedge
-
- ldx begrange
-:loop stx bufindex
-
-* First compare L edge of barr with R edge of char
-
- lda CharScrn
- ldx bufindex
- ldy blocky
- jsr getleftbar ;Get left edge of barrier
-
- cmp CDRightEj
- bcc :RofL
- ;= means L of L
-:LofL lda #0
- beq :cont1
-
-:RofL lda #$f
-:cont1 sta ztemp
-
-* Now compare R edge of barr with L edge of char
-
- lda CharScrn
- ldx bufindex
- ldy blocky
- jsr getrightbar ;Get right edge of barrier
-
- cmp CDLeftEj
- bcc :RofR
- beq :RofR ;= means R of R
-
-:LofR lda #$f0
- bne :cont2
-
-:RofR lda #0
-:cont2 ora ztemp
-
- ldx tempblockx ;guaranteed 0-9 by rdblock
-:smodCD sta CDthisframe,x
-
- lda tempscrn
-:smodSN sta SNthisframe,x ;screen #
-
- lda blockedge
- clc
- adc #14
- sta blockedge
-
- ldx bufindex
- inx
- cpx endrange
- bne :loop
-
-]rts rts
-
-*-------------------------------
-*
-*  I N I T   C D B U F S
-*
-*  Initialize SN and CD buffers
-*  (Take "lastframe" data from "thisframe", "above", or "below";
-*  init "thisframe" with FF)
-*
-*-------------------------------
-initCDbufs
- lda BlockYthis
- cmp BlockYlast ;same BlockY as last frame?
- beq :usethis ;yes--copy data from "thisframe"
-
- clc
- adc #3
- cmp BlockYlast
- beq :usethis
-
- sec
- sbc #6
- cmp BlockYlast
- beq :usethis
-
-* BlockY has changed--copy data from "above" or "below"
-
- lda BlockYthis
- clc
- adc #1
- cmp BlockYlast
- beq :useabove
- sec
- sbc #3
- cmp BlockYlast
- beq :useabove
-
-:usebelow
- lda #SNbelow
- ldx #CDbelow
- jmp :cont
-
-:useabove lda #SNabove
- ldx #CDabove
- jmp :cont
-
-:usethis lda #SNthisframe
- ldx #CDthisframe
-
-:cont sta :smodSN+1
- stx :smodCD+1
-
-* Copy contents of appropriate SN & CD buffers (thisframe,
-* below, or above) into lastframe buffers...
-* and initialize SN buffers with $ff
-
- ldx #9
-:zloop
-:smodSN lda SNbelow,x
- sta SNlastframe,x
-
-:smodCD lda CDbelow,x
- sta CDlastframe,x
-
- lda #$ff
- sta SNthisframe,x
- sta SNabove,x
- sta SNbelow,x
-
- dex
- bpl :zloop
-
-]rts rts
-
-*-------------------------------
-*
-*  G E T   L E F T   B A R
-*
-*  Get X-coord of left edge of barrier
-*
-*  In:  X/Y/A = blockx/blocky/scrn
-*       blockedge
-*
-*  Out: A = screen X-coord (140)
-*       Return A = 255 if this block is no barrier
-*
-*-------------------------------
-getleftbar
- jsr rdblock ;get block ID
-
- jsr cmpbarr ;return A = barrier code #
- beq :clear ;or -1 if clear
- tay
-
- lda blockedge
- clc
- adc BarL,y ;barr dist from L edge of block
- sec
- rts
-
-:clear lda #255
- clc
- rts
-
-*-------------------------------
-*
-*  G E T   R I G H T   B A R
-*
-*  Get right edge of barrier, 0 if clear
-*
-*-------------------------------
-getrightbar
- jsr rdblock
-
- jsr cmpbarr
- beq :clear
- tay
-
- lda blockedge
- clc
- adc #13
- sec
- sbc BarR,y ;barr dist from R edge of block
- sec
- rts
-
-:clear lda #0
- clc
-]rts rts
-
-*-------------------------------
-*
-*  C O L L I S I O N S
-*
-*  If a collision was detected, act on it
-*
-*  In: collideL/R: - if no coll, 0-9 refers to block in
-*      which collision occurred
-*
-*  (CollideL is collision with LEFT EDGE of barrier
-*  CollideR is collision with RIGHT EDGE of barrier)
-*
-*-------------------------------
-COLLISIONS
- lda AMtimer ;antimatter timer
- beq :cont
- lda $c030
- dec AMtimer
- rts
-:cont
-
-* Check for situations where we let character
-* pass thru barrier (e.g., climbing up onto ledge)
-
- lda CharAction
- cmp #2 ;hanging?
- beq ]rts
- cmp #6 ;hanging?
- beq ]rts
- lda CharPosn
- cmp #135
- bcc :cont2
- cmp #149
- bcc ]rts ;climbing?
-
-:cont2
- ldx collideL
- bmi :noL
- stx collX
- jmp leftcoll
-
-:noL ldx collideR
- bmi :noR
- stx collX
- jmp rightcoll
-:noR
-]rts rts
-
-*-------------------------------
-*
-*  R I G H T   C O L L I S I O N
-*
-*-------------------------------
-rightcoll
- lda CharSword
- cmp #2 ;if in fighting mode,
- beq :1 ;waive front-facing requirement
-
- lda CharFace
- bpl ]rts
-:1
- jsr checkcoll1
- bcc ]rts
-
- lda tempscrn
- ldx tempblockx
- ldy tempblocky
-
- jsr getrightbar ;edge of barr
- sec
- sbc CDLeftEj ;dist to char
-
- ldx #0 ;right
- jmp collide
-
-*-------------------------------
-*
-*  L E F T   C O L L I S I O N
-*
-*-------------------------------
-leftcoll
- lda CharSword
- cmp #2
- beq :1
-
- lda CharFace
- bne ]rts
-:1
- jsr checkcoll1
- bcc ]rts
-
- lda tempscrn
- ldx tempblockx
- ldy tempblocky
- jsr getleftbar
- sec
- sbc CDRightEj ;- dist to char
-
- ldx #-1 ;left
- jmp collide
-
-*-------------------------------
-*
-* Call CHECKCOLL for block #X
-*
-* In: CD data; X = blockx
-*
-*-------------------------------
-checkcoll1
- stx tempblockx
-
- lda CharBlockY
- bpl :2
- clc
- adc #3
- bne :1
-
-:2 cmp #3
- bcc :1
- sec
- sbc #3
-:1 sta tempblocky
-
- lda SNthisframe,x
- sta tempscrn
-
- jsr rdblock1
-
- jmp CHECKCOLL
-
-*-------------------------------
-*
-*  C H E C K   C O L L
-*
-*  In: RDBLOCK results (A = objid)
-*
-*  Out: tempblockx,tempblocky,tempscrn
-*       cs if collision, cc if not
-*
-*-------------------------------
-CHECKCOLL
- cmp #flask
- beq :no ;flask is not really a barrier
-
- cmp #gate
- beq :gate
-
- cmp #slicer
- beq :slicer
-
- cmp #mirror
- beq :mirror
- bne :c1
-
-* You can pass thru mirror from R only if you take a
-* running jump
-
-:mirror
- lda CharID
- bne :c1 ;must be kid
- lda CharPosn
- cmp #39
- bcc :c1
- cmp #44
- bcs :c1
- lda CharFace
- bpl :c1
-
- jsr smashmirror
- lda #$ff
- sta createshad ;set flag
-
- clc
- rts
-
-* Is slicer closed?
-
-:slicer lda (BlueSpec),y
- cmp #slicerExt
- bne :no ;no--pass thru
- beq :c1
-
-* Is gate low enough to bar you?
-
-:gate jsr gatebarr? ;return cc if gate bars you
- bcc :c1
-
-* no collision--pass thru barrier
-
-:no clc
- rts
-
-* Yes, collision--get blockedge & return cs
-
-:c1
- lda tempblockx
- jsr getblockej
- jsr AdjustScrn
- clc
- adc #angle
- sta blockedge
-:yes sec
-]rts rts
-
-*-------------------------------
-*
-* AdjustScrn
-*
-* In:  tempscrn, VisScrn
-*      scrnLeft/Right/BelowL/BelowR
-*      A = X-coord on tempscrn
-*
-* Out: A = X=coord on VisScrn
-*
-*-------------------------------
-AdjustScrn
- ldx tempscrn
- cpx VisScrn
- beq ]rts
- cpx scrnLeft
- beq :osL
- cpx scrnBelowL
- beq :osL
- cpx scrnRight
- beq :osR
- cpx scrnBelowR
- beq :osR
- rts
-:osR clc
- adc #ScrnWidth
- rts
-:osL sec
- sbc #ScrnWidth
-]rts rts
-
-*-------------------------------
-*
-*  C O L L I D E
-*
-*  In: A = distance from barrier to character
-*      X = coll direction (-1 = left, 0 = right)
-*      tempblockx,y,scrn set for collision block
-*
-*-------------------------------
-collide
- stx CollFace ;temp var
-
- ldx CharLife ;dead?
- bpl ]rts ;yes--let him finish falling (or whatever)
-
- ldx CharPosn
- cpx #177 ;impaled?
- beq ]rts ;yes--ignore collision
-
- clc
- adc CharX
- sta CharX
-
-* In midair or on the ground?
-
- jsr rdblock1
-
- ldx CollFace
- bpl :faceL
-
- cmp #block ;If this block has no floor,
- beq :2 ;use the one in front of it
- bne :1
-
-:2 dec tempblockx
- jmp :3
-
-:faceL cmp #panelwof ;Panelwof is only a problem
- beq :4 ;when facing L
- cmp #panelwif
- beq :4
- cmp #block
- bne :1
-
-:4 inc tempblockx
- lda tempscrn
- bne :3
- lda tempblockx
- cmp #10
- bne :3
- lda CharScrn
- sta tempscrn
- lda #0
- sta tempblockx ;screen 0 block 10 = CharScrn block 0
-
-:3 jsr rdblock1
-
-:1 jsr cmpspace
- bne GroundBump
-
-*-------------------------------
-* Bump into barrier w/o floor
-
-AirBump
- lda #-4
- jsr addcharx
- sta CharX
-
- lda CharAction
- cmp #4 ;already falling?
- bne :3
-;yes--just rebound off wall
- lda #0
- sta CharXVel
- beq :smackwall
-
-:3 lda #bumpfall
- jsr jumpseq
- jsr animchar
-
-:smackwall
-
-BumpSound
- lda #1
- sta alertguard
- lda #SmackWall
- jmp addsound
-
-*-------------------------------
-* Bump into barrier w/floor
-
-GroundBump
- ldx CharBlockY
-
- lda CharSword
- cmp #2
- beq :skipair ;no airbump if en garde
-
- lda FloorY+1,x
- sec
- sbc CharY
- cmp #15 ;constant
- bcs AirBump
-:skipair
- lda FloorY+1,x
- sta CharY
-
- lda CharYVel
- cmp #OofVelocity
- bcc :okvel
- lda #-5
- jsr addcharx
- sta CharX
- rts ;let checkfloor take care of it
-
-:okvel lda #0
- sta CharYVel
-
- lda CharLife
- beq :deadbump
-
-* Is he en garde?
-
- lda CharSword
- cmp #2
- beq :CollideEng ;yes--collide en garde
-
-* Should it be a hard or a soft bump?
-
-:normal
- ldx CharPosn ;last frame
-
- cpx #24
- beq :hard
- cpx #25
- beq :hard ;standjump-->hard
-
- cpx #40
- bcc :1
- cpx #43
- bcc :hard ;runjump-->hard
-
-:1 cpx #102
- bcc :2
- cpx #107
- bcc :hard ;freefall-->hard
-
-:2
-
-:soft lda #bump
- jsr jumpseq
- jsr BumpSound ;soft bump sound?
- jmp animchar
-
-:hard lda #hardbump
-:doit jsr jumpseq
- jsr animchar
-
- jmp BumpSound
-
-* dead when he hits the wall
-
-:deadbump
-]rts rts
-
-*-------------------------------
-* Collide en garde
-
-:CollideEng
- lda CollFace
- cmp CharFace
- beq :collback
-
- lda #bumpengfwd
- bne :doit
-
-* Char is en garde & trying to back into barrier
-
-:collback
- lda #bumpengback
- jsr jumpseq
- jsr animchar ;get new frame
-
- lda #1
- jsr addcharx
- sta CharX
- rts
-
-*-------------------------------
-*
-*  G E T   F W D   D I S T
-*
-*  In: Char data
-*
-*  Out: A = size of "careful step" forward (0-14 pixels)
-*       X = what you're stepping up to
-*           (0 = edge, 1 = barrier, 2 = clear)
-*       RDBLOCK results for that block
-*
-*-------------------------------
-GETFWDDIST
-
-* Get edges
-
- jsr GetBaseBlock
- jsr setupchar
- jsr getedges
-
-* If this block contains barrier, get distance
-
- jsr getunderft ;read block underfoot
- sta tempobjid
-
- jsr cmpbarr
- beq :nextb ;This block is clear
-
- lda CharBlockX
- sta tempblockx
- jsr DBarr ;returns A = dist to barrier
- tax
- bpl :tobarr
-
-* If next block contains barrier, get distance
-
-:nextb
- jsr getinfront
- sta tempobjid
- cmp #panelwof
- bne :99 ;Panelwof is special case
- ldx CharFace ;if you're facing R
- bpl :toEOB
-
-:99 jsr cmpbarr
- beq :nobarr
-
- lda infrontx
- sta tempblockx
- jsr DBarr
- tax
- bpl :tobarr
-
-* If next block is dangerous (e.g., empty space)
-* or sword or potion, step to end of this block
-
-:nobarr
- jsr getinfront ;read block in front
- sta tempobjid
-
-  cmp #loose
- beq :toEOB ;step to end of block
-
- cmp #pressplate
- beq :toEOB1
-
- cmp #sword
- beq :toEOB1
- cmp #flask
- beq :toEOB1
-
- jsr cmpspace
- beq :toEOB
-
-* All clear--take a full step forward
-
-:fullstep lda #11 ;natural step size
-
- ldx #2 ;clear
- bne :done
-
-* Step to end of block (no "testfoot")
-
-:toEOB1 jsr getdist
- beq :fullstep
- ldx #0
- beq :done
-
-* Step to end of block
-
-:toEOB jsr getdist ;returns # pixels to end of block (0-13)
-
- ldx #0 ;edge
-
-:done ldy tempobjid
-]rts rts
-
-* Step up to barrier
-
-:tobarr
- cmp #14
- bcs :fullstep
-
- ldx #1 ;barrier
- bne :done
-
-*-------------------------------
-*
-* Get distance to barrier
-*
-* In: rdblock results; tempobjid
-*     Must have called setupchar/getedges
-* Out: A = distance to barrier (- if barr is behind char)
-*
-*-------------------------------
-DBarr
- lda tempobjid
- cmp #gate
- bne :ok
-;treat gate as barrier only if down
- jsr gatebarr? ;returns cs if open
- bcs :clr
-
-:ok lda tempblockx
- jsr getblockej
- clc
- adc #angle
- sta blockedge ;L edge of this block
-
- lda CharFace
- bmi :checkL
-
-* Char facing R -- get distance to barrier
-
-:checkR
- lda tempobjid ;block ID
-
- jsr cmpbarr ;return A = barrier code #
- beq :clr
- tay
-
- lda blockedge
- clc
- adc BarL,y
- sta ztemp ;left edge of barr
-
- sec
- sbc CDRightEj
- rts ;If -, barr is behind char
-
-:clr lda #-1
- rts
-
-* Char facing L -- get distance to barr
-
-:checkL
- lda tempobjid
-
- jsr cmpbarr
- beq :clr
- tay
-
- lda blockedge
- clc
- adc #13
- sec
- sbc BarR,y
- sta ztemp ;R edge of barr
-
- lda CDLeftEj
- sec
- sbc ztemp
-
-]rts rts
-
-*/
+// coll
+coll.locals[12:i 6:m 2:s]
+end
+ztemp := coll.locals[0]:i
+tempobjid := coll.locals[1]:i
+tempstate := coll.locals[2]:i
+getfwddist.d := coll.locals[3]:i        // size of "careful step" forward (0-14 pixels)
+getfwddist.to := coll.locals[4]:i       // what you're stepping up to (0 = edge, 1 = barrier, 2 = clear)
+getfwddist.id := coll.locals[5]:i       // objid of that block
+bar.x := coll.locals[6]:i               // barrier edge (getleftbar, getrightbar)
+dbarr.d := coll.locals[7]:i             // distance to barrier (- if behind char)
+collide.d := coll.locals[8]:i
+AdjustScrn.x := coll.locals[9]:i
+CHECKBARR.x := coll.locals[10]:i
+cutdir := coll.locals[11]:i
+CollFace := coll.locals[0]:m2           // collision direction left
+checkcoll.hit := coll.locals[1]:m2      // the original's carry
+bar.clear := coll.locals[2]:m2          // no barrier
+gatebarr.bars := coll.locals[3]:m2
+checkslice.sliced := coll.locals[4]:m2
+getcdata.l := coll.locals[5]:m2
+getcdata.SN := coll.locals[0]           // buffers filled by getCData
+getcdata.CD := coll.locals[1]
+
+//-------------------------------
+//  Distance in pixels from either edge of block to barrier
+//  BarL + BarR + BarWidth == 14
+//
+//  Indexed by barrier code:
+//  0 = clear, 1 = panel/gate, 2 = flask, 3 = mirror/slicer
+//  4 = block
+BarL[]
+    0 12 2 0 0
+end
+BarR[]
+    0 0 9 11 0
+end
+
+//-------------------------------
+DeathVelocity := 33
+OofVelocity := 22
+
+// higher = more generous
+gatemargin := 6
+
+//-------------------------------
+//
+//  C H E C K  B A R R I E R
+//
+//  Check for collisions with vertical barriers
+//
+//-------------------------------
+CHECKBARR()
+    // "no-collision" flag
+    collidedL = 0
+    collidedR = 0
+    // Check for situations where character is temporarily "collision-proof": turning?
+    tmp0 = CharAction == 7
+    tmp0 ? :
+    // Initialize CD/SN buffers
+    // (Copy "lastframe" data from "thisframe", "above", or "below"; init "thisframe" with FF)
+    BlockYthis = CharBlockY
+    initCDbufs()
+    BlockYlast = BlockYthis
+    // Get beginning & end of range
+    getblockx.x = CDRightEj
+    GETBLOCKXP()
+    // Last (rightmost) block in range +1 (PORT: below 0 was a large byte)
+    endrange = getblockx.block + 2
+    tmp0 = endrange > 11
+    tmp1 = endrange < 0
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? endrange = 11
+    getblockx.x = CDLeftEj
+    GETBLOCKXP()
+    // First (leftmost) block in range
+    begrange = getblockx.block - 1
+    // Get CD & SN data for every block in range [begrange..endrange] on this level (BlockYthis) and on levels below & above
+    // This level...
+    blocky = BlockYthis
+    getcdata.SN:s = SNthisframe
+    getcdata.CD:s = CDthisframe
+    getCData()
+    // Level below...
+    blocky = BlockYthis + 1
+    getcdata.SN:s = SNbelow
+    getcdata.CD:s = CDbelow
+    getCData()
+    // ...and level above
+    blocky = BlockYthis - 1
+    getcdata.SN:s = SNabove
+    getcdata.CD:s = CDabove
+    getCData()
+    // Got new data... now compare thisframe with lastframe
+    // If a nybble has changed from 0 to 1, we have a collision.
+    CHECKBARR.x = 9
+    : CHECKBARR.loop2()
+end
+
+CHECKBARR.loop2()
+    // no data for this frame, or no corresponding data for last frame
+    tmp0 = SNthisframe[CHECKBARR.x]:i == SNlastframe[CHECKBARR.x]:i
+    tmp1 = SNthisframe[CHECKBARR.x]:m2 ^* SNlastframe[CHECKBARR.x]:m2
+    tmp1:m2 =^
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? CHECKBARR.compare()
+    CHECKBARR.x -= 1
+    tmp0 = CHECKBARR.x >= 0
+    tmp0 ? : CHECKBARR.loop2()
+    :
+end
+
+CHECKBARR.compare()
+    // L edge of barr first
+    tmp0:m2 = ^CDlastframe[CHECKBARR.x]:m2
+    tmp0:m2 *= CDthisframe[CHECKBARR.x]:m2
+    tmp0 ? CHECKBARR.hitL()
+    // R edge of barr
+    tmp0:m2 = ^CDlastframe[CHECKBARR.x + 10]:m2
+    tmp0:m2 *= CDthisframe[CHECKBARR.x + 10]:m2
+    tmp0 ? CHECKBARR.hitR()
+    :
+end
+
+// We have collision w/ L edge (block # 0-9)
+CHECKBARR.hitL()
+    collideL = CHECKBARR.x
+    collidedL = 1
+    :
+end
+
+// collision w/ R edge
+CHECKBARR.hitR()
+    collideR = CHECKBARR.x
+    collidedR = 1
+    :
+end
+
+//-------------------------------
+//
+//  G E T  C D A T A
+//
+//  Get "thisframe" data for specified blocky
+//  In: getcdata.SN, getcdata.CD (buffers to fill)
+//
+//-------------------------------
+getCData()
+    getblockx.block = begrange
+    // left edge of block
+    GETBLOCKEJ()
+    // perspective
+    blockedge = getblockx.x + angle
+    bufindex = begrange
+    : getCData.loop()
+end
+
+getCData.loop()
+    // First compare L edge of barr with R edge of char
+    rdblock.scrn = CharScrn
+    rdblock.x = bufindex
+    rdblock.y = blocky
+    // Get left edge of barrier
+    getleftbar()
+    getcdata.l = bar.x < CDRightEj
+    tmp1:m2 = ^bar.clear
+    getcdata.l *= tmp1:m2
+    // Now compare R edge of barr with L edge of char
+    rdblock.scrn = CharScrn
+    rdblock.x = bufindex
+    rdblock.y = blocky
+    // Get right edge of barrier (= means R of R)
+    getrightbar()
+    tmp0 = bar.x > CDLeftEj
+    tmp1:m2 = ^bar.clear
+    tmp0:m2 *= tmp1:m2
+    // tempblockx guaranteed 0-9 by rdblock
+    getcdata.CD[tempblockx]:m2 = getcdata.l
+    getcdata.CD[tempblockx + 10]:m2 = tmp0
+    // screen #
+    getcdata.SN[tempblockx]:i = tempscrn
+    getcdata.SN[tempblockx]:m2 = 0
+    blockedge += 14
+    // PORT: the original looped until equal, wrapping past 255 when begrange > endrange
+    bufindex += 1
+    tmp0 = bufindex < endrange
+    tmp0 ? : getCData.loop()
+    :
+end
+
+//-------------------------------
+//
+//  I N I T   C D B U F S
+//
+//  Initialize SN and CD buffers
+//  (Take "lastframe" data from "thisframe", "above", or "below";
+//  init "thisframe" with FF)
+//
+//-------------------------------
+initCDbufs()
+    ztemp = BlockYthis - BlockYlast
+    // same BlockY as last frame (or a whole screen apart)? yes--copy data from "thisframe"
+    tmp0 = ztemp == 0
+    tmp1 = ztemp == 3
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = ztemp == -3
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : initCDbufs.usethis()
+    // BlockY has changed--copy data from "above" or "below"
+    tmp0 = ztemp == -1
+    tmp1 = ztemp == 2
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : initCDbufs.useabove()
+    block(10, copy, SNlastframe[]:i, SNbelow[]:i)
+    block(10, copy, SNlastframe[]:m2, SNbelow[]:m2)
+    block(20, copy, CDlastframe[]:m2, CDbelow[]:m2)
+    : initCDbufs.clear()
+end
+
+initCDbufs.useabove()
+    block(10, copy, SNlastframe[]:i, SNabove[]:i)
+    block(10, copy, SNlastframe[]:m2, SNabove[]:m2)
+    block(20, copy, CDlastframe[]:m2, CDabove[]:m2)
+    : initCDbufs.clear()
+end
+
+initCDbufs.usethis()
+    block(10, copy, SNlastframe[]:i, SNthisframe[]:i)
+    block(10, copy, SNlastframe[]:m2, SNthisframe[]:m2)
+    block(20, copy, CDlastframe[]:m2, CDthisframe[]:m2)
+    : initCDbufs.clear()
+end
+
+// ...and initialize SN buffers with no data
+initCDbufs.clear()
+    block(10, 0, 1, copy, SNthisframe[]:m2, 1_2)
+    block(10, 0, 1, copy, SNabove[]:m2, 1_2)
+    block(10, 0, 1, copy, SNbelow[]:m2, 1_2)
+    :
+end
+
+//-------------------------------
+//
+//  G E T   L E F T   B A R
+//
+//  Get X-coord of left edge of barrier
+//
+//  In:  rdblock.x, rdblock.y, rdblock.scrn
+//       blockedge
+//
+//  Out: bar.x = screen X-coord (140)
+//       bar.clear if this block is no barrier (bar.x = 255)
+//
+//-------------------------------
+getleftbar()
+    // get block ID
+    RDBLOCK()
+    // barrier code #
+    cmpbarr.id = rdblock.id
+    CMPBARR()
+    bar.clear = cmpbarr.code == 0
+    // barr dist from L edge of block
+    bar.x = blockedge + BarL[cmpbarr.code]:i
+    bar.clear ? bar.x = 255
+    :
+end
+
+//-------------------------------
+//
+//  G E T   R I G H T   B A R
+//
+//  Get right edge of barrier, 0 if clear
+//
+//-------------------------------
+getrightbar()
+    RDBLOCK()
+    cmpbarr.id = rdblock.id
+    CMPBARR()
+    bar.clear = cmpbarr.code == 0
+    // barr dist from R edge of block
+    bar.x = blockedge + 13
+    bar.x -= BarR[cmpbarr.code]:i
+    bar.clear ? bar.x = 0
+    :
+end
+
+//-------------------------------
+//
+//  C O L L I S I O N S
+//
+//  If a collision was detected, act on it
+//
+//  In: collideL/R (collidedL/R: a collision occurred), 0-9 refers to block in
+//      which collision occurred
+//
+//  (CollideL is collision with LEFT EDGE of barrier
+//  CollideR is collision with RIGHT EDGE of barrier)
+//
+//-------------------------------
+COLLISIONS()
+    // antimatter timer
+    tmp0 = AMtimer != 0
+    tmp0 ? : COLLISIONS.antimatter()
+    // Check for situations where we let character pass thru barrier (e.g., climbing up onto ledge)
+    // hanging?
+    tmp0 = CharAction == 2
+    tmp0 ? :
+    tmp0 = CharAction == 6
+    tmp0 ? :
+    // climbing?
+    tmp0 = CharPosn >= 135
+    tmp1 = CharPosn < 149
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    collidedL ? : COLLISIONS.left()
+    collidedR ? : COLLISIONS.right()
+    :
+end
+
+// PORT: the speaker click ($c030) dropped
+COLLISIONS.antimatter()
+    AMtimer -= 1
+    :
+end
+
+COLLISIONS.left()
+    collX = collideL
+    : leftcoll()
+end
+
+COLLISIONS.right()
+    collX = collideR
+    : rightcoll()
+end
+
+//-------------------------------
+//
+//  R I G H T   C O L L I S I O N
+//
+//-------------------------------
+rightcoll()
+    // if in fighting mode, waive front-facing requirement
+    CharSword ? : rightcoll.l1()
+    CharFace ? : rightcoll.l1()
+    :
+end
+
+rightcoll.l1()
+    checkcoll1()
+    checkcoll.hit ? : rightcoll.hit()
+    :
+end
+
+rightcoll.hit()
+    rdblock.scrn = tempscrn
+    rdblock.x = tempblockx
+    rdblock.y = tempblocky
+    // edge of barr
+    getrightbar()
+    // dist to char
+    collide.d = bar.x - CDLeftEj
+    // right
+    CollFace = 0
+    : collide()
+end
+
+//-------------------------------
+//
+//  L E F T   C O L L I S I O N
+//
+//-------------------------------
+leftcoll()
+    CharSword ? : leftcoll.l1()
+    CharFace ? :
+    : leftcoll.l1()
+end
+
+leftcoll.l1()
+    checkcoll1()
+    checkcoll.hit ? : leftcoll.hit()
+    :
+end
+
+leftcoll.hit()
+    rdblock.scrn = tempscrn
+    rdblock.x = tempblockx
+    rdblock.y = tempblocky
+    getleftbar()
+    // - dist to char
+    collide.d = bar.x - CDRightEj
+    // left
+    CollFace = 1
+    : collide()
+end
+
+//-------------------------------
+//
+// Call CHECKCOLL for block collX
+//
+// In: CD data; collX = blockx
+//
+//-------------------------------
+checkcoll1()
+    tempblockx = collX
+    tempblocky = CharBlockY
+    tmp0 = CharBlockY < 0
+    tmp0 ? tempblocky += 3
+    tmp0 = CharBlockY >= 3
+    tmp0 ? tempblocky -= 3
+    tempscrn = SNthisframe[collX]:i
+    RDBLOCK1()
+    : CHECKCOLL()
+end
+
+//-------------------------------
+//
+//  C H E C K   C O L L
+//
+//  In: RDBLOCK results (rdblock.id = objid)
+//
+//  Out: tempblockx,tempblocky,tempscrn
+//       checkcoll.hit if collision (and blockedge)
+//
+//-------------------------------
+CHECKCOLL()
+    checkcoll.hit = 0
+    // flask is not really a barrier
+    tmp0 = rdblock.id == flask
+    tmp0 ? :
+    tmp0 = rdblock.id == gate
+    tmp0 ? : CHECKCOLL.isgate()
+    tmp0 = rdblock.id == slicer
+    tmp0 ? : CHECKCOLL.isslicer()
+    tmp0 = rdblock.id == mirror
+    tmp0 ? : CHECKCOLL.ismirror()
+    : CHECKCOLL.c1()
+end
+
+// You can pass thru mirror from R only if you take a running jump
+CHECKCOLL.ismirror()
+    // must be kid
+    tmp0 = CharID != 0
+    tmp0 ? : CHECKCOLL.c1()
+    tmp0 = CharPosn < 39
+    tmp0 ? : CHECKCOLL.c1()
+    tmp0 = CharPosn >= 44
+    tmp0 ? : CHECKCOLL.c1()
+    CharFace ? : CHECKCOLL.smash()
+    : CHECKCOLL.c1()
+end
+
+CHECKCOLL.smash()
+    SMASHMIRROR()
+    // set flag
+    createshad = -1
+    :
+end
+
+// Is slicer closed? no (or smeared)--pass thru
+CHECKCOLL.isslicer()
+    tmp0 = BLUESPEC[blue + rdblock.index]:i != slicerExt
+    tmp0:m2 ^*= BLUESPEC[blue + rdblock.index]:m2
+    tmp0 ? :
+    : CHECKCOLL.c1()
+end
+
+// Is gate low enough to bar you? (no collision--pass thru barrier)
+CHECKCOLL.isgate()
+    gatebarr()
+    gatebarr.bars ? : CHECKCOLL.c1()
+    :
+end
+
+// Yes, collision--get blockedge & return hit
+CHECKCOLL.c1()
+    getblockx.block = tempblockx
+    GETBLOCKEJ()
+    AdjustScrn.x = getblockx.x
+    AdjustScrn()
+    blockedge = AdjustScrn.x + angle
+    checkcoll.hit = 1
+    :
+end
+
+//-------------------------------
+//
+// AdjustScrn
+//
+// In:  tempscrn, VisScrn
+//      scrnLeft/Right/BelowL/BelowR
+//      AdjustScrn.x = X-coord on tempscrn
+//
+// Out: AdjustScrn.x = X=coord on VisScrn
+//
+//-------------------------------
+AdjustScrn()
+    tmp0 = tempscrn == VisScrn
+    tmp0 ? :
+    tmp0 = tempscrn == scrnLeft
+    tmp1 = tempscrn == scrnBelowL
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : AdjustScrn.osL()
+    tmp0 = tempscrn == scrnRight
+    tmp1 = tempscrn == scrnBelowR
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : AdjustScrn.osR()
+    :
+end
+
+AdjustScrn.osR()
+    AdjustScrn.x += ScrnWidth
+    :
+end
+
+AdjustScrn.osL()
+    AdjustScrn.x -= ScrnWidth
+    :
+end
+
+//-------------------------------
+//
+//  C O L L I D E
+//
+//  In: collide.d = distance from barrier to character
+//      CollFace = coll direction left
+//      tempblockx,y,scrn set for collision block
+//
+//-------------------------------
+collide()
+    // dead? yes--let him finish falling (or whatever)
+    CharAlive ? : collide.alive()
+    :
+end
+
+collide.alive()
+    // impaled? yes--ignore collision
+    tmp0 = CharPosn == 177
+    tmp0 ? :
+    CharX += collide.d
+    // In midair or on the ground?
+    RDBLOCK1()
+    CollFace ? : collide.l0()
+    : collide.faceL()
+end
+
+// If this block has no floor, use the one in front of it
+collide.l0()
+    tmp0 = rdblock.id == solidblock
+    tmp0 ? : collide.l2()
+    : collide.l1()
+end
+
+collide.l2()
+    tempblockx -= 1
+    : collide.l3()
+end
+
+// Panelwof is only a problem when facing L
+collide.faceL()
+    tmp0 = rdblock.id == panelwof
+    tmp1 = rdblock.id == panelwif
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = rdblock.id == solidblock
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : collide.l4()
+    : collide.l1()
+end
+
+collide.l4()
+    tempblockx += 1
+    tmp0 = tempscrn != 0
+    tmp0 ? : collide.l3()
+    tmp0 = tempblockx != 10
+    tmp0 ? : collide.l3()
+    // screen 0 block 10 = CharScrn block 0
+    tempscrn = CharScrn
+    tempblockx = 0
+    : collide.l3()
+end
+
+collide.l3()
+    RDBLOCK1()
+    : collide.l1()
+end
+
+collide.l1()
+    cmpspace.id = rdblock.id
+    CMPSPACE()
+    cmpspace.space ? : AirBump()
+    : GroundBump()
+end
+
+//-------------------------------
+// Bump into barrier w/o floor
+AirBump()
+    addcharx.dx = -4
+    ADDCHARX()
+    CharX = addcharx.x
+    // already falling? yes--just rebound off wall
+    tmp0 = CharAction == 4
+    tmp0 ? : AirBump.rebound()
+    jumpseq.n = bumpfall
+    JUMPSEQ()
+    ANIMCHAR()
+    : BumpSound()
+end
+
+AirBump.rebound()
+    CharXVel = 0
+    : BumpSound()
+end
+
+BumpSound()
+    alertguard = 1
+    addsound.n = SmackWall
+    : ADDSOUND()
+end
+
+//-------------------------------
+// Bump into barrier w/floor
+GroundBump()
+    // no airbump if en garde
+    CharSword ? : GroundBump.skipair()
+    ztemp = FloorY[CharBlockY + 1]:i - CharY
+    // constant (PORT: below the floor was a large byte)
+    tmp0 = ztemp >= 15
+    tmp1 = ztemp < 0
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : AirBump()
+    : GroundBump.skipair()
+end
+
+GroundBump.skipair()
+    CharY = FloorY[CharBlockY + 1]:i
+    tmp0 = CharYVel >= OofVelocity
+    tmp0 ? : GroundBump.fast()
+    CharYVel = 0
+    // dead when he hits the wall
+    CharAlive ? : GroundBump.alive()
+    tmp0 = CharLife == 0
+    tmp0 ? :
+    : GroundBump.alive()
+end
+
+// let checkfloor take care of it
+GroundBump.fast()
+    addcharx.dx = -5
+    ADDCHARX()
+    CharX = addcharx.x
+    :
+end
+
+GroundBump.alive()
+    // Is he en garde? yes--collide en garde
+    CharSword ? : GroundBump.eng()
+    // Should it be a hard or a soft bump? (last frame)
+    // standjump-->hard
+    tmp0 = CharPosn == 24
+    tmp1 = CharPosn == 25
+    tmp0:m2 ^*= tmp1:m2
+    // runjump-->hard
+    tmp1 = 43 > CharPosn > 39
+    tmp0:m2 ^*= tmp1:m2
+    // freefall-->hard
+    tmp1 = 107 > CharPosn > 101
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : GroundBump.hard()
+    jumpseq.n = bump
+    JUMPSEQ()
+    // soft bump sound?
+    BumpSound()
+    : ANIMCHAR()
+end
+
+GroundBump.hard()
+    jumpseq.n = hardbump
+    : GroundBump.doit()
+end
+
+GroundBump.doit()
+    JUMPSEQ()
+    ANIMCHAR()
+    : BumpSound()
+end
+
+// Collide en garde
+GroundBump.eng()
+    tmp0 = CollFace == CharFace
+    tmp0 ? : GroundBump.collback()
+    jumpseq.n = bumpengfwd
+    : GroundBump.doit()
+end
+
+// Char is en garde & trying to back into barrier
+GroundBump.collback()
+    jumpseq.n = bumpengback
+    JUMPSEQ()
+    // get new frame
+    ANIMCHAR()
+    addcharx.dx = 1
+    ADDCHARX()
+    CharX = addcharx.x
+    :
+end
+
+//-------------------------------
+//
+//  G E T   F W D   D I S T
+//
+//  In: Char data
+//
+//  Out: getfwddist.d = size of "careful step" forward (0-14 pixels)
+//       getfwddist.to = what you're stepping up to
+//           (0 = edge, 1 = barrier, 2 = clear)
+//       getfwddist.id = its objid
+//       RDBLOCK results for that block
+//
+//-------------------------------
+GETFWDDIST()
+    // Get edges
+    GETBASEBLOCK()
+    SETUPCHAR()
+    GETEDGES()
+    // If this block contains barrier, get distance
+    // read block underfoot
+    GETUNDERFT()
+    tempobjid = rdblock.id
+    cmpbarr.id = rdblock.id
+    CMPBARR()
+    // This block is clear
+    tmp0 = cmpbarr.code == 0
+    tmp0 ? : GETFWDDIST.nextb()
+    tempblockx = CharBlockX
+    // dist to barrier
+    DBarr()
+    tmp0 = dbarr.d >= 0
+    tmp0 ? : GETFWDDIST.tobarr()
+    : GETFWDDIST.nextb()
+end
+
+// If next block contains barrier, get distance
+GETFWDDIST.nextb()
+    GETINFRONT()
+    tempobjid = rdblock.id
+    // Panelwof is special case if you're facing R
+    tmp0 = rdblock.id == panelwof
+    tmp1:m2 = ^CharFace
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? : GETFWDDIST.toEOB()
+    cmpbarr.id = rdblock.id
+    CMPBARR()
+    tmp0 = cmpbarr.code == 0
+    tmp0 ? : GETFWDDIST.nobarr()
+    tempblockx = infrontx
+    DBarr()
+    tmp0 = dbarr.d >= 0
+    tmp0 ? : GETFWDDIST.tobarr()
+    : GETFWDDIST.nobarr()
+end
+
+// If next block is dangerous (e.g., empty space) or sword or potion, step to end of this block
+GETFWDDIST.nobarr()
+    // read block in front
+    GETINFRONT()
+    tempobjid = rdblock.id
+    // step to end of block
+    tmp0 = rdblock.id == loose
+    tmp0 ? : GETFWDDIST.toEOB()
+    tmp0 = rdblock.id == pressplate
+    tmp1 = rdblock.id == sword
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = rdblock.id == flask
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : GETFWDDIST.toEOB1()
+    cmpspace.id = rdblock.id
+    CMPSPACE()
+    cmpspace.space ? : GETFWDDIST.toEOB()
+    : GETFWDDIST.fullstep()
+end
+
+// All clear--take a full step forward
+GETFWDDIST.fullstep()
+    // natural step size
+    getfwddist.d = 11
+    // clear
+    getfwddist.to = 2
+    : GETFWDDIST.done()
+end
+
+// Step to end of block (no "testfoot")
+GETFWDDIST.toEOB1()
+    GETDIST()
+    tmp0 = getdist.d == 0
+    tmp0 ? : GETFWDDIST.fullstep()
+    getfwddist.d = getdist.d
+    getfwddist.to = 0
+    : GETFWDDIST.done()
+end
+
+// Step to end of block
+GETFWDDIST.toEOB()
+    // # pixels to end of block (0-13)
+    GETDIST()
+    getfwddist.d = getdist.d
+    // edge
+    getfwddist.to = 0
+    : GETFWDDIST.done()
+end
+
+GETFWDDIST.done()
+    getfwddist.id = tempobjid
+    :
+end
+
+// Step up to barrier
+GETFWDDIST.tobarr()
+    tmp0 = dbarr.d >= 14
+    tmp0 ? : GETFWDDIST.fullstep()
+    getfwddist.d = dbarr.d
+    // barrier
+    getfwddist.to = 1
+    : GETFWDDIST.done()
+end
+
+//-------------------------------
+//
+// Get distance to barrier
+//
+// In: rdblock results; tempobjid
+//     Must have called setupchar/getedges
+// Out: dbarr.d = distance to barrier (- if barr is behind char)
+//
+//-------------------------------
+DBarr()
+    tmp0 = tempobjid != gate
+    tmp0 ? : DBarr.ok()
+    // treat gate as barrier only if down
+    gatebarr()
+    gatebarr.bars ? : DBarr.ok()
+    : DBarr.clr()
+end
+
+DBarr.ok()
+    getblockx.block = tempblockx
+    GETBLOCKEJ()
+    // L edge of this block
+    blockedge = getblockx.x + angle
+    CharFace ? : DBarr.checkL()
+    : DBarr.checkR()
+end
+
+// Char facing R -- get distance to barrier
+DBarr.checkR()
+    // barrier code # of block ID
+    cmpbarr.id = tempobjid
+    CMPBARR()
+    tmp0 = cmpbarr.code == 0
+    tmp0 ? : DBarr.clr()
+    // left edge of barr
+    ztemp = blockedge + BarL[cmpbarr.code]:i
+    // If -, barr is behind char
+    dbarr.d = ztemp - CDRightEj
+    :
+end
+
+DBarr.clr()
+    dbarr.d = -1
+    :
+end
+
+// Char facing L -- get distance to barr
+DBarr.checkL()
+    cmpbarr.id = tempobjid
+    CMPBARR()
+    tmp0 = cmpbarr.code == 0
+    tmp0 ? : DBarr.clr()
+    // R edge of barr
+    ztemp = blockedge + 13
+    ztemp -= BarR[cmpbarr.code]:i
+    dbarr.d = CDLeftEj - ztemp
+    :
+end
+
 //-------------------------------
 //
 //  A N I M   C H A R
@@ -1068,13 +964,13 @@ end
 
 ANIMCHAR.up()
     CharBlockY -= 1
-    // TODO addslicers (SUBS)
+    ADDSLICERS()
     : ANIMCHAR()
 end
 
 ANIMCHAR.down()
     CharBlockY += 1
-    // TODO addslicers (SUBS)
+    ADDSLICERS()
     : ANIMCHAR()
 end
 
@@ -1126,344 +1022,295 @@ GoneUpstairs()
     NextLevel += 1
     :
 end
-/*
 
-*-------------------------------
-*
-*  Sliced by slicer? (Does CD buf show char overlapping
-*  with a closed slicer?)
-*
-*  In: Char data, CD data
-*
-*-------------------------------
-CHECKSLICE
- lda CharBlockY
- sta tempblocky
+//-------------------------------
+//
+//  Sliced by slicer? (Does CD buf show char overlapping
+//  with a closed slicer?)
+//
+//  In: Char data, CD data
+//
+//-------------------------------
+CHECKSLICE()
+    tempblocky = CharBlockY
+    tempblockx = 9
+    : CHECKSLICE.loop()
+end
 
- ldx #9
+CHECKSLICE.loop()
+    // char overlapping barr? (both edges)
+    tmp0:m2 = CDthisframe[tempblockx]:m2 * CDthisframe[tempblockx + 10]:m2
+    tmp0 ? : CHECKSLICE.overlap()
+    : CHECKSLICE.ok()
+end
 
-:loop stx tempblockx
+// Yes--is it a slicer?
+CHECKSLICE.overlap()
+    tempscrn = SNthisframe[tempblockx]:i
+    RDBLOCK1()
+    tmp0 = rdblock.id != slicer
+    tmp0 ? : CHECKSLICE.ok()
+    // slicer closed? yes--slice!
+    tmp0 = BLUESPEC[blue + rdblock.index]:i == slicerExt
+    tmp0 ? : slicechar()
+    // No--keep checking
+    : CHECKSLICE.ok()
+end
 
- lda CDthisframe,x
- cmp #$ff ;char overlapping barr?
- bne :ok ;no
+CHECKSLICE.ok()
+    tempblockx -= 1
+    tmp0 = tempblockx >= 0
+    tmp0 ? : CHECKSLICE.loop()
+    :
+end
 
-* Yes--is it a slicer?
+// Slice!
+// In: rdblock results for slicer block
+slicechar()
+    // set hibit (smear)
+    BLUESPEC[blue + rdblock.index]:m2 = 1
+    // if already cut in half (e.g. by another slicer), leave him alone
+    tmp0 = CharPosn == 178
+    tmp0 ? :
+    // edge of slicer block
+    getblockx.block = tempblockx
+    GETBLOCKEJ()
+    CharX = getblockx.x + 7
+    // align char w/slicer
+    addcharx.dx = 8
+    ADDCHARX()
+    CharX = addcharx.x
+    // align char w/floor
+    CharY = FloorY[CharBlockY + 1]:i
+    decstr.n = 100
+    DECSTR()
+    addsound.n = Splat
+    ADDSOUND()
+    jumpseq.n = halve
+    JUMPSEQ()
+    : ANIMCHAR()
+end
 
- lda SNthisframe,x
- sta tempscrn
+//-------------------------------
+//
+//  Sliced by slicer?
+//
+//  (Use this routine for enemy, who has no CD data)
+//
+//  In: Char data; GETEDGES results
+//
+//-------------------------------
+CHECKSLICE2()
+    GETUNDERFT()
+    // checkslice.sliced if sliced
+    sliceq()
+    checkslice.sliced ? :
+    tempblockx += 1
+    RDBLOCK1()
+    : sliceq()
+end
 
- jsr rdblock1
- cmp #slicer
- bne :ok
+sliceq()
+    checkslice.sliced = 0
+    tmp0 = rdblock.id != slicer
+    tmp0 ? :
+    // slicer open
+    tmp0 = BLUESPEC[blue + rdblock.index]:i != slicerExt
+    tmp0 ? :
+    getblockx.block = tempblockx
+    GETBLOCKEJ()
+    blockedge = getblockx.x + angle
+    rdblock.scrn = tempscrn
+    rdblock.x = tempblockx
+    rdblock.y = tempblocky
+    getleftbar()
+    tmp0 = bar.x >= CDRightEj
+    tmp0 ? :
+    rdblock.scrn = tempscrn
+    rdblock.x = tempblockx
+    rdblock.y = tempblocky
+    getrightbar()
+    tmp0 = bar.x <= CDLeftEj
+    tmp0 ? :
+    RDBLOCK1()
+    slicechar()
+    checkslice.sliced = 1
+    :
+end
 
- lda (BlueSpec),y
- and #$7f
- cmp #slicerExt ;slicer closed?
- beq :slice ;yes--slice!
+//-------------------------------
+//
+// Special situation: If char is standing directly under closing
+// gate, it knocks him aside when it shuts.
+//
+// In: Char data, CD data
+//
+//-------------------------------
+CHECKGATE()
+    // turning
+    tmp0 = CharAction == 7
+    tmp0 ? : CHECKGATE.l1()
+    // standing?
+    tmp0 = CharPosn == 15
+    tmp0 ? : CHECKGATE.l1()
+    // crouching?
+    tmp0 = CharPosn < 108
+    tmp0 ? :
+    tmp0 = CharPosn >= 111
+    tmp0 ? :
+    : CHECKGATE.l1()
+end
 
-* No--keep checking
+CHECKGATE.l1()
+    GETUNDERFT()
+    tmp0 = rdblock.id == gate
+    tmp0 ? : CHECKGATE.check()
+    tempblockx -= 1
+    RDBLOCK1()
+    tmp0 = rdblock.id != gate
+    tmp0 ? :
+    : CHECKGATE.check()
+end
 
-:ok ldx tempblockx
- dex
- bpl :loop
-]rts rts
+// overlapping both this frame and last frame
+CHECKGATE.check()
+    tmp0:m2 = CDthisframe[tempblockx]:m2 * CDthisframe[tempblockx + 10]:m2 * CDlastframe[tempblockx]:m2 * CDlastframe[tempblockx + 10]:m2
+    tmp0 ? : CHECKGATE.overlap()
+    :
+end
 
-* Slice!
-* In: rdblock results for slicer block
+CHECKGATE.overlap()
+    gatebarr()
+    gatebarr.bars ? : CHECKGATE.bump()
+    :
+end
 
-:slice
-]slice
- lda (BlueSpec),y
- ora #$80 ;PORT: slicer BlueSpec bit 7 smeared -> m2
- sta (BlueSpec),y ;set hibit (smear)
+CHECKGATE.bump()
+    BumpSound()
+    // bump him left or right?
+    collX = tempblockx
+    GETUNDERFT()
+    tmp0 = tempblockx == collX
+    tmp0 ? : CHECKGATE.toleft()
+    tmp0 = tempblockx > collX
+    tmp0 ? : CHECKGATE.toright()
+    : CHECKGATE.toleft()
+end
 
-:cont lda CharPosn
- cmp #178 ;if already cut in half (e.g. by another slicer),
- beq ]rts ;leave him alone
+CHECKGATE.toleft()
+    CharX -= 5
+    :
+end
 
- lda tempblockx
- jsr getblockej ;edge of slicer block
- clc
- adc #7
- sta CharX
+CHECKGATE.toright()
+    CharX += 5
+    :
+end
 
- lda #8
- jsr addcharx
- sta CharX ;align char w/slicer
+//-------------------------------
+//
+// Return gatebarr.bars if gate bars you (the original's cc), else clear
+//
+//-------------------------------
+gatebarr()
+    ztemp = BLUESPEC[blue + rdblock.index]:i / 4
+    ztemp += gatemargin
+    gatebarr.bars = ztemp < imheight
+    :
+end
 
- ldx CharBlockY
- inx
- lda FloorY,x
- sta CharY ;align char w/floor
+//-------------------------------
+//
+// Limited collision detection for enemies
+// (backing into wall or gate while fighting)
+//
+//-------------------------------
+ENEMYCOLL()
+    // antimatter timer
+    tmp0 = AMtimer != 0
+    tmp0 ? :
+    // must be on ground
+    tmp0 = CharAction != 1
+    tmp0 ? :
+    // & alive & en garde
+    tmp0:m2 = CharAlive * CharSword
+    tmp0 ? : ENEMYCOLL.engarde()
+    :
+end
 
- lda #100
- jsr decstr
+ENEMYCOLL.engarde()
+    GETUNDERFT()
+    tmp0 = rdblock.id == solidblock
+    tmp1 = rdblock.id == panelwif
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : ENEMYCOLL.hit()
+    tmp0 = rdblock.id == gate
+    tmp0 ? : ENEMYCOLL.isgate()
+    : ENEMYCOLL.l1()
+end
 
- lda #Splat
- jsr addsound
+ENEMYCOLL.isgate()
+    gatebarr()
+    gatebarr.bars ? : ENEMYCOLL.hit()
+    : ENEMYCOLL.l1()
+end
 
- lda #halve
- jsr jumpseq
- jmp animchar
+// If facing R, check block behind too
+ENEMYCOLL.l1()
+    CharFace ? :
+    tempblockx -= 1
+    RDBLOCK1()
+    tmp0 = rdblock.id == panelwif
+    tmp0 ? : ENEMYCOLL.hit()
+    tmp0 = rdblock.id != gate
+    tmp0 ? :
+    gatebarr()
+    gatebarr.bars ? : ENEMYCOLL.hit()
+    :
+end
 
-*-------------------------------
-*
-*  Sliced by slicer?
-*
-*  (Use this routine for enemy, who has no CD data)
-*
-*  In: Char data; GETEDGES results
-*
-*-------------------------------
-CHECKSLICE2
- jsr getunderft
- jsr :slice? ;return cs if sliced
- bcs ]rts
+// Char is en garde & trying to back into barrier
+// Put him right at edge
+ENEMYCOLL.hit()
+    SETUPCHAR()
+    // get edges
+    GETEDGES()
+    rdblock.scrn = tempscrn
+    rdblock.x = tempblockx
+    rdblock.y = tempblocky
+    RDBLOCK()
+    tempobjid = rdblock.id
+    CHECKCOLL()
+    checkcoll.hit ? : ENEMYCOLL.atedge()
+    :
+end
 
- inc tempblockx
- jsr rdblock1
+ENEMYCOLL.atedge()
+    // get dist to barrier
+    DBarr2()
+    tmp0 = dbarr.d >= 0
+    tmp0 ? :
+    addcharx.dx = -dbarr.d
+    ADDCHARX()
+    CharX = addcharx.x
+    jumpseq.n = bumpengback
+    JUMPSEQ()
+    // get new frame
+    ANIMCHAR()
+    : rereadblocks()
+end
 
-:slice?
- cmp #slicer
- bne :safe
- lda (BlueSpec),y
- and #$7f
- cmp #slicerExt
- bne :safe ;slicer open
-
- lda tempblockx
- jsr getblockej
- clc
- adc #angle
- sta blockedge
-
- lda tempscrn
- ldx tempblockx
- ldy tempblocky
- jsr getleftbar
- cmp CDRightEj
- bcs :safe
-
- lda tempscrn
- ldx tempblockx
- ldy tempblocky
- jsr getrightbar
- cmp CDLeftEj
- bcc :safe
- beq :safe
-
- jsr rdblock1
- jsr ]slice
- sec
- rts
-
-:safe clc
-]rts rts
-
-*-------------------------------
-*
-* Special situation: If char is standing directly under closing
-* gate, it knocks him aside when it shuts.
-*
-* In: Char data, CD data
-*
-*-------------------------------
-CHECKGATE
- lda CharAction
- cmp #7 ;turning
- beq :1
- lda CharPosn
- cmp #15 ;standing?
- beq :1
- cmp #108
- bcc ]rts
- cmp #111 ;crouching?
- bcs ]rts
-:1
- jsr getunderft
- cmp #gate
- beq :check
-
- dec tempblockx
- jsr rdblock1
- cmp #gate
- bne ]rts
-:check
- ldx tempblockx
- lda CDthisframe,x
- and CDlastframe,x
- cmp #$ff
- bne ]rts
-
- jsr gatebarr?
- bcs ]rts
-
- jsr BumpSound
-
-* bump him left or right?
-
- lda tempblockx
- sta collX
- jsr getunderft
- lda tempblockx
- cmp collX
- beq :left
- bcs :right
-
-:left lda #-5
- bne :10
-:right lda #5
-:10 clc
- adc CharX
- sta CharX
-]rts rts
-
-*-------------------------------
-*
-* Return cc if gate bars you, cs if clear
-*
-*-------------------------------
-gatebarr?
- lda (BlueSpec),y
- lsr
- lsr
- clc
- adc #gatemargin
- cmp imheight
-]rts rts
-
-*-------------------------------
-*
-* Limited collision detection for enemies
-* (backing into wall or gate while fighting)
-*
-*-------------------------------
-ENEMYCOLL
- lda AMtimer ;antimatter timer
- bne ]rts
-
- lda CharAction
- cmp #1
- bne ]rts ;must be on ground
- lda CharLife
- bpl ]rts ;& alive
- lda CharSword
- cmp #2
- bcc ]rts ;& en garde
-
- jsr getunderft
- cmp #block
- beq :collide
- cmp #panelwif
- beq :collide
- cmp #gate
- bne :1
- jsr gatebarr?
- bcc :collide
-
-* If facing R, check block behind too
-
-:1 lda CharFace
- bmi ]rts
- dec tempblockx
- jsr rdblock1
- cmp #panelwif
- beq :collide
- cmp #gate
- bne ]rts
- jsr gatebarr?
- bcc :collide
-]rts rts
-
-* Char is en garde & trying to back into barrier
-* Put him right at edge
-
-:collide
- jsr setupchar
- jsr getedges ;get edges
-
- lda tempscrn
- ldx tempblockx
- ldy tempblocky
- jsr rdblock
- sta tempobjid
- jsr checkcoll
- bcc ]rts
-
- jsr DBarr2 ;get A = dist to barrier
- tax
- bpl ]rts
- eor #$ff
- clc
- adc #1
- jsr addcharx
- sta CharX
-
- lda #bumpengback
- jsr jumpseq
- jsr animchar ;get new frame
- jmp rereadblocks
-
-*-------------------------------
-*
-* Special version of DBarr for enemy collisions
-*
-* In: checkcoll results; tempobjid
-*     Must have called setupchar/getedges
-* Out: A = distance to barrier (- if barr is behind char)
-*
-*-------------------------------
-DBarr2
- lda CharFace
- bpl :checkL ;Note: reversed from DBarr
-
-* Char's back facing R -- get distance to barrier
-
-:checkR
- lda tempobjid ;block ID
-
- jsr cmpbarr ;return A = barrier code #
- beq :clr
- tay
-
- lda blockedge
- clc
- adc BarL,y
- sta ztemp ;left edge of barr
-
- sec
- sbc CDRightEj
- rts ;If -, barr is behind char
-
-:clr lda #-1
- rts
-
-* Char facing L -- get distance to barr
-
-:checkL
- lda tempobjid
-
- jsr cmpbarr
- beq :clr
- tay
-
- lda blockedge
- clc
- adc #13
- sec
- sbc BarR,y
- sta ztemp ;R edge of barr
-
- lda CDLeftEj
- sec
- sbc ztemp
-
-]rts rts
-
-*-------------------------------
- lst
- ds 1
- usr $a9,16,$b00,*-org
- lst off
-*/
+//-------------------------------
+//
+// Special version of DBarr for enemy collisions
+//
+// In: checkcoll results; tempobjid
+//     Must have called setupchar/getedges
+// Out: dbarr.d = distance to barrier (- if barr is behind char)
+//
+//-------------------------------
+DBarr2()
+    // Note: reversed from DBarr (char's back facing R)
+    CharFace ? : DBarr.checkR()
+    : DBarr.checkL()
+end

@@ -275,20 +275,19 @@ PEELH := hrparams[14]:i
 //  Global vars
 //
 //-------------------------------
-// PORT: joystick dropped (MS-DOS keyboard controls); keep the derived direction/button state
-/*
-JSTKX ds 1
-JSTKY ds 1
-BTN0 ds 1
-BTN1 ds 1
-BUTT0 ds 1
-BUTT1 ds 1
-JSTKUP ds 1
-b0down ds 1
-b1down ds 1
-SINGSTEP ds 1
-blackflag ds 1
-*/
+// PORT: joystick dropped (MS-DOS keyboard controls); the derived direction/button state stays
+// JSTKX: -1 left (fwd when facing L), 1 right; JSTKY: -1 up, 1 down; btn: button down
+input[4:i 13:m]
+end
+JSTKX := input[0]:i
+JSTKY := input[1]:i
+kbdX := input[2]:i
+kbdY := input[3]:i
+btn := input[0]:m2
+SINGSTEP := input[1]:m2                 // frozen (single step)
+// Special keys down at the last frame (fresh presses)
+keydown := &input[2]:m2
+BTN0 := input[12]:m2                    // button key down (shift)
 globals[15:i 15:m]
 end
 SCRNUM := globals[0]:i
@@ -307,14 +306,6 @@ scrnBelowL := globals[8]:i
 scrnAboveL := globals[9]:i
 scrnAboveR := globals[10]:i
 scrnBelowR := globals[11]:i
-/*
-kbdX ds 1
-kbdY ds 1
-joyX ds 1
-joyY ds 1
-btn ds 1
-butt ds 1
-*/
 
 // objids and states of the preceding screen's rightmost blocks
 PREV[3:i]
