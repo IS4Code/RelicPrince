@@ -121,7 +121,7 @@ VBLvect jmp VBLANK ;changed by InitVBLANK if IIc
  put soundnames
  lst off
 */
-grafix.locals[11:i 1:m]
+grafix.locals[13:i 1:m]
 end
 index := grafix.locals[0]:i
 addlist.n := grafix.locals[1]:i
@@ -133,6 +133,8 @@ dimchar.width := grafix.locals[7]:i
 dimchar.height := grafix.locals[8]:i
 cvtx.x := grafix.locals[9]:i
 rnd.v := grafix.locals[10]:i
+addwipe.height := grafix.locals[11]:i
+addwipe.width := grafix.locals[12]:i
 addmid.char := grafix.locals[0]:m2
 
 /*
@@ -277,40 +279,32 @@ ADDMSG ldx msgX
  stx msgX
 ]rts rts
 
-*-------------------------------
-*
-*  A D D  W I P E
-*
-*  Add image to wipe list
-*
-*  In: XCO, YCO, height, width; A = color
-*
-*-------------------------------
-ADDWIPE ldx wipeX
- inx
- cpx #maxwipe
- bcs ]rts
-
- sta wipeCOL,x
- lda blackflag ;TEMP
- beq :1 ;
- lda #$ff ;
- sta wipeCOL,x ;
-:1
- lda XCO
- sta wipeX,x
- lda YCO
- sta wipeY,x
-
- lda height
- sta wipeH,x
- lda width
- sta wipeW,x
-
- stx wipeX
-]rts rts
-
 */
+//-------------------------------
+//
+//  A D D  W I P E
+//
+//  Add image to wipe list
+//
+//  In: XCO, YCO, addwipe.height, addwipe.width
+//  PORT: always black (the original's color $80), white while blackflag is set (TEMP)
+//
+//-------------------------------
+ADDWIPE()
+    addlist.n = wipeCount + 1
+    tmp0 = addlist.n >= maxwipe
+    tmp0 ? :
+    wipeCOL[wipeCount] = 0
+    // TEMP
+    tmp0 = blackflag != 0
+    tmp0 ? wipeCOL[wipeCount] = 1
+    wipeX[wipeCount] = XCO
+    wipeY[wipeCount] = YCO
+    wipeH[wipeCount] = addwipe.height
+    wipeW[wipeCount] = addwipe.width
+    wipeCount = addlist.n
+    :
+end
 //-------------------------------
 //
 //  A D D M I D
@@ -427,7 +421,8 @@ end
 DRAWALL.nopeel()
     // Zero just-used peel list
     ZEROPEEL()
-    // TODO DRAWWIPE
+    // Draw wipe list
+    DRAWWIPE()
     // Draw background plane images
     DRAWBACK()
     // Draw middle plane images (& save underlayers to now-clear peel list)
@@ -449,42 +444,30 @@ DOGEN()
     genCLS ? CLS()
     :
 end
-/*
-*-------------------------------
-*
-*  D R A W W I P E
-*
-*  Draw wipe list (using "fastblack")
-*
-*-------------------------------
-DRAWWIPE
- lda wipeX ;# of images in list
- beq ]rts ;list is empty
+//-------------------------------
+//
+//  D R A W W I P E
+//
+//  Draw wipe list (using "fastblack")
+//
+//-------------------------------
+DRAWWIPE()
+    index = 0
+    : DRAWWIPE.loop()
+end
 
- lda #1 ;start with image #1
-:loop pha
- tax
-
- lda wipeH,x
- sta IMAGE ;height
- lda wipeW,x
- sta IMAGE+1 ;width
- lda wipeX,X
- sta XCO ;x-coord
- lda wipeY,X
- sta YCO ;y-coord
- lda wipeCOL,X
- sta OPACITY ;color
- jsr fastblack
-
- pla
- clc
- adc #1
- cmp wipeX
- bcc :loop
- beq :loop
-]rts rts
-*/
+DRAWWIPE.loop()
+    tmp0 = index >= wipeCount
+    tmp0 ? :
+    fastblack.height = wipeH[index]
+    fastblack.width = wipeW[index]
+    XCO = wipeX[index]
+    YCO = wipeY[index]
+    fastblack.white = wipeCOL[index] != 0
+    FASTBLACK()
+    index += 1
+    : DRAWWIPE.loop()
+end
 
 //-------------------------------
 //

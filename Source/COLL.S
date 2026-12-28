@@ -892,8 +892,8 @@ end
 ANIMCHAR()
     // get next element from seqtab & increment CharSeq
     GETSEQ()
-    // frame #
-    tmp0 = getseq.v > 0
+    // frame # (0 included, a blank frame)
+    tmp0 = getseq.v >= 0
     tmp0 ? : ANIMCHAR.frame()
     // "change x" instruction?
     tmp0 = getseq.v == chx

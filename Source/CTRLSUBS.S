@@ -1,6 +1,6 @@
 // ctrlsubs
 // Arguments and results of the routines (the original's registers)
-ctrlsubs.locals[34:i 6:m]
+ctrlsubs.locals[36:i 6:m]
 end
 getadj.scrn := ctrlsubs.locals[0]:i
 getadj.x := ctrlsubs.locals[1]:i
@@ -41,6 +41,8 @@ checkledge.state := ctrlsubs.locals[32]:i
 checkledge.t := ctrlsubs.locals[33]:i
 cmpwall.wall := ctrlsubs.locals[3]:m2
 checkledge.ok := ctrlsubs.locals[4]:m2
+getswordframe.n := ctrlsubs.locals[34]:i
+decodeswim.image := ctrlsubs.locals[35]:i
 // strength meter maximum
 maxmaxstr := 10
 
@@ -723,63 +725,48 @@ SETUPCHAR()
     tmp0 ? FCharX += 1
     :
 end
-/*
+//-------------------------------
+//
+//  S E T   U P   S W O R D
+//
+//  In: Char & FChar data
+//
+//  If character's sword is visible, add it to obj table
+//
+//-------------------------------
+SETUPSWORD()
+    // live guard's sword is always visible
+    tmp0 = CharID == 2
+    tmp0:m2 *= CharAlive
+    tmp0 ? : SETUPSWORD.show()
+    // sheathing
+    tmp0 = CharPosn >= 229
+    tmp1 = CharPosn < 238
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? : SETUPSWORD.show()
+    CharSword ? : SETUPSWORD.show()
+    :
+end
 
-*-------------------------------
-*
-*  S E T   U P   S W O R D
-*
-*  In: Char & FChar data
-*
-*  If character's sword is visible, add it to obj table
-*
-*-------------------------------
-SETUPSWORD
- lda CharID
- cmp #2
- bne :3
- lda CharLife
- bmi :2 ;live guard's sword is always visible
-
-:3 lda CharPosn
- cmp #229
- bcc :1
- cmp #238
- bcc :2 ;sheathing
-:1 lda CharSword
- beq ]rts
-:2
- lda Fsword
- and #$3f ;frame #
- beq ]rts ;no sword for this frame
-
- jsr getswordframe
-
- ldy #0
- lda (framepoint),y
- beq ]rts
-
- jsr decodeswim ;get FCharImage & Table
-
- iny
- lda (framepoint),y
- sta Fdx
-
- iny
- lda (framepoint),y
- sta Fdy
-
- lda Fdx
- jsr ADDFCHARX ;A := FCharX + Fdx
-
- lda Fdy
- clc
- adc FCharY
- sta FCharY
-
- jmp ADDSWORDOBJ
-
-*/
+SETUPSWORD.show()
+    // no sword for this frame
+    tmp0 = Fsword == 0
+    tmp0 ? :
+    getswordframe.n = Fsword
+    getswordframe()
+    tmp0 = swordtab[framepoint]:i == 0
+    tmp0 ? :
+    // get FCharImage & Table
+    decodeswim.image = swordtab[framepoint]:i
+    decodeswim()
+    Fdx = swordtab[framepoint + 1]:i
+    Fdy = swordtab[framepoint + 2]:i
+    // FCharX += Fdx
+    addcharx.dx = Fdx
+    ADDFCHARX()
+    FCharY += Fdy
+    : ADDSWORDOBJ()
+end
 //-------------------------------
 //
 //  G E T   F R A M E
@@ -811,48 +798,20 @@ getfindex()
     framepoint *= 6
     :
 end
+//-------------------------------
+//
+// getswordframe
+//
+// In: getswordframe.n = frame #
+// Out: framepoint (in swordtab)
+//
+//-------------------------------
+getswordframe()
+    framepoint = getswordframe.n - 1
+    framepoint *= 3
+    :
+end
 /*
-
-*-------------------------------
-*
-* getswordframe
-*
-* In: A = frame #
-* Out: framepoint
-*
-*-------------------------------
-getswordframe
- sec
- sbc #1
- sta ztemp
- sta framepoint
-
- lda #0
- sta ztemp+1
- sta framepoint+1
-
- asl framepoint
- rol framepoint+1 ;x2
-
- lda framepoint
- clc
- adc ztemp
- sta framepoint
-
- lda framepoint+1
- adc ztemp+1
- sta framepoint+1 ;+1 is 3
-
- lda framepoint
- clc
- adc #swordtab
- sta framepoint
-
- lda framepoint+1
- adc #>swordtab
- sta framepoint+1
-
- rts
 
 *-------------------------------
 *
@@ -889,23 +848,22 @@ decodeim
 
  rts
 
-*-------------------------------
-*
-* Decode sword image
-*
-* In: A = image #
-*
-* Out: FCharImage, FCharTable
-*
-*-------------------------------
-decodeswim
- sta FCharImage ;image #
-
- lda #2 ;chtable3
- sta FCharTable
- rts
-
 */
+//-------------------------------
+//
+// Decode sword image
+//
+// In: decodeswim.image = image #
+//
+// Out: FCharImage, FCharTable
+//
+//-------------------------------
+decodeswim()
+    FCharImage = decodeswim.image
+    // chtable3
+    FCharTable = 2
+    :
+end
 //-------------------------------
 //
 //  G E T   E D G E S
@@ -1368,17 +1326,17 @@ ADDGUARDOBJ
  lda #TypeGd
  jmp addcharobj
 
-*-------------------------------
-*
-* Add sword to object table
-* In: FChar data for character holding sword
-*
-*-------------------------------
-ADDSWORDOBJ
- lda #TypeSword
- jmp addcharobj
-
 */
+//-------------------------------
+//
+// Add sword to object table
+// In: FChar data for character holding sword
+//
+//-------------------------------
+ADDSWORDOBJ()
+    addcharobj.type = TypeSword
+    : ADDCHAROBJ()
+end
 //-------------------------------
 //
 //  G E T   S E Q

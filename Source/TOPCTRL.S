@@ -9,6 +9,9 @@ initmaxstr := 3
 // message #s
 ContMsg := 2
 
+// last level
+LastSideB := 14
+
 deadenough := 4
 
 //-------------------------------
@@ -372,7 +375,9 @@ MainLoop()
     ZEROSOUND()
     // Play music
     songcues()
-    // TODO continue until we change levels (LoadNextLevel)
+    // Continue until we change levels
+    tmp0 = NextLevel != level
+    tmp0 ? : LoadNextLevel()
     : MainLoop()
 end
 
@@ -380,100 +385,44 @@ MainLoop.request()
     keys.request = 0
     : RESTART()
 end
-/*
+//-------------------------------
+//
+// Load next level
+//
+// In: NextLevel = # of next level
+//     level = # of current level
+//
+// Out: level = NextLevel
+//
+//-------------------------------
+LoadNextLevel()
+    // show time remaining
+    tmp0 = NextLevel != 14
+    tmp0 ? timerequest = 1
+    : LoadNext1()
+end
 
-*-------------------------------
-*
-* Load next level
-*
-* In: NextLevel = # of next level
-*     level = # of current level
-*
-* Out: level = NextLevel
-*
-*-------------------------------
-LoadNextLevel
- lda NextLevel
- cmp #14
- beq LoadNext1
- lda #1
- sta timerequest ;show time remaining
+LoadNext1()
+    // save new strength level
+    origstrength = MaxKidStr
+    milestone = 0
+    // NextLevel must be in range 1 - LastSideB
+    tmp0 = NextLevel > LastSideB
+    tmp1 = NextLevel < 1
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : LoadNext1.illegal()
+    // set new level (PORT: no disk sides)
+    level = NextLevel
+    // TODO princess cuts before levels 2, 4, 6, 8, 9, 12 (cutprincess, playcut)
+    // Start new level
+    : RESTART()
+end
 
-LoadNext1
- lda MaxKidStr
- sta origstrength ;save new strength level
- lda #0
- sta milestone
-
- do EditorDisk
- lda level
- sta NextLevel
- jmp RESTART
- fin
-
-* NextLevel must be in range 1 - LastSideB
-
- lda NextLevel
- cmp #LastSideB+1
- bcs :illegal
- cmp #1
- bcs :2
-:illegal lda level ;Illegal value--restart current level
- sta NextLevel
- jmp RESTART
-
-* Load from correct side of disk
-
-:2 ldx #POPside2
- cmp #FirstSideB
- bcs :1
- ldx #POPside1
-:1 cpx BBundID ;do we need to flip disk?
- beq :ok ;no
- stx BBundID ;yes
- jsr flipdisk
-
-:ok lda NextLevel
- sta level ;set new level
- cmp #2
- beq :cut1
- cmp #4
- beq :cut2
- cmp #6
- beq :cut3
- cmp #8
- beq :cut8
- cmp #9
- beq :cut4
- cmp #12
- beq :cut5 ;Princess cuts before certain levels
-
-:cont jmp RESTART ;Start new level
-
-* Princess cuts before certain levels
-
-:cut1 lda #1
-]pcut pha
-:repeat jsr cutprincess ;cut to princess's room...
- jsr setrecheck0
- jsr recheckyel ;if wrong-disk error, recheck track 0
- bne :repeat ;& repeat
- pla
- jsr playcut ;& play cut #1
- jmp :cont
-
-:cut2 lda #2
- bne ]pcut
-:cut3 lda #3
- bne ]pcut
-:cut4 lda #4
- bne ]pcut
-:cut5 lda #5
- bne ]pcut
-:cut8 lda #8
- bne ]pcut
-
-*/
+// Illegal value--restart current level
+LoadNext1.illegal()
+    NextLevel = level
+    : RESTART()
+end
 //-------------------------------
 //
 //  N E X T   F R A M E
@@ -491,7 +440,9 @@ NextFrame()
     // TODO bonesrise, checkalert
     // Update kid
     DoKid()
-    // TODO DoShad, checkstrike, checkstab, addsfx, chgmeters
+    // TODO DoShad, checkstrike, checkstab, addsfx
+    // Change strength meters
+    chgmeters()
     // Has kid moved offscreen?
     CUTCHECK()
     // If so, prepare to cut to new screen
@@ -649,8 +600,9 @@ addchars.kid()
     tmp0 ? :
     // Add kid to obj table
     setupkid()
-    // TODO setupcomix (impact star), setupsword
-    :
+    // TODO setupcomix (Add impact star)
+    // Add sword
+    : SETUPSWORD()
 end
 
 //-------------------------------
@@ -1078,53 +1030,44 @@ checkmeters
  beq ]rts
  jmp MarkOppMeter
 
-*-------------------------------
-*
-* Change strength meters as specified
-*
-*-------------------------------
-chgmeters
- lda level
- cmp #12
- bne :cont
- lda OpID
- ora CharID
- cmp #1 ;kid vs. shadowman?
- bne :cont
- ;yes
- lda ChgKidStr
- bpl :1
- sta ChgOppStr
- bne :cont
+*/
+//-------------------------------
+//
+// Change strength meters as specified
+//
+//-------------------------------
+chgmeters()
+    tmp0 = level != 12
+    tmp0 ? : chgmeters.cont()
+    // kid vs. shadowman?
+    tmp0 = OpID + CharID
+    tmp0 = tmp0:i != 1
+    tmp0 ? : chgmeters.cont()
+    // yes
+    tmp0 = ChgKidStr < 0
+    tmp0 ? : chgmeters.shadkid()
+    tmp0 = ChgOppStr < 0
+    tmp0 ? ChgKidStr = ChgOppStr
+    : chgmeters.cont()
+end
 
-:1 lda ChgOppStr
- bpl :cont
- sta ChgKidStr
+chgmeters.shadkid()
+    ChgOppStr = ChgKidStr
+    : chgmeters.cont()
+end
 
-* Kid's meter
-
-:cont lda KidStrength
- clc
- adc ChgKidStr
-
- cmp MaxKidStr
- beq :ok1
- bcs :opp
-
-:ok1 sta KidStrength
-
-* Opponent's meter
-
-:opp lda OppStrength
- clc
- adc ChgOppStr
-
- cmp MaxOppStr
- beq :ok2
- bcs ]rts
-
-:ok2 sta OppStrength
-]rts rts
+// Kid's meter
+chgmeters.cont()
+    tmp0 = KidStrength + ChgKidStr
+    tmp1 = tmp0:i <= MaxKidStr
+    tmp1 ? KidStrength = tmp0:i
+    // Opponent's meter
+    tmp0 = OppStrength + ChgOppStr
+    tmp1 = tmp0:i <= MaxOppStr
+    tmp1 ? OppStrength = tmp0:i
+    :
+end
+/*
 
 *-------------------------------
 *

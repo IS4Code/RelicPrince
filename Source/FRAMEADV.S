@@ -1180,8 +1180,9 @@ wipesq.wipe()
     width = 4
     XCO = blockxco
     YCO = Dy
-    // TODO addwipe (wipe list)
-    :
+    addwipe.height = height
+    addwipe.width = width
+    : ADDWIPE()
 end
 
 //-------------------------------
@@ -1598,76 +1599,57 @@ end
 drawobjx()
     // Load vars with object data
     loadobj()
+    // PORT: TypeFF is the m2 flag (MOBs), objTYP holds mobtype then
+    objTYP[drawobjx.x]:m2 ? : DrawFF()
     tmp0 = objTYP[drawobjx.x]:i == TypeKid
+    tmp1 = objTYP[drawobjx.x]:i == TypeReflect
+    tmp0:m2 ^*= tmp1:m2
     tmp0 ? : DRAWKID()
-    // TODO TypeReflect, TypeShad, TypeFF, TypeSword, TypeComix, TypeGd
+    tmp0 = objTYP[drawobjx.x]:i == TypeShad
+    tmp0 ? : DRAWSHAD()
+    tmp0 = objTYP[drawobjx.x]:i == TypeSword
+    tmp1 = objTYP[drawobjx.x]:i == TypeComix
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : DRAWSWORD()
+    tmp0 = objTYP[drawobjx.x]:i == TypeGd
+    tmp0 ? : DRAWGUARD()
     :
 end
 
-/*
-*-------------------------------
-* Draw Falling Floor
-*-------------------------------
-DrawFF
- lda #-1 ;normal
- sta FCharFace
-
- lda IMAGE ;mobframe #
- sta FCharImage ;use as temp store
-
-* A-section
-
- lda FCharY
- sec
- sbc #3
- sta YCO
- ldx #floor
- lda maska,x
- sta IMAGE
- lda #and
- sta OPACITY
- lda #UseLayrsave
- jsr addmid
-
- ldx FCharImage
- lda loosea,x
- sta IMAGE
- lda #ora
- sta OPACITY
- lda #UseLay
- jsr addmid
-
-* D-section
-
- ldx FCharImage
- lda loosed,x
- sta IMAGE
- lda FCharY
- sta YCO
- lda #sta
- sta OPACITY
- lda #UseLayrsave
- jsr addmid
-
-* B-section
-
- lda FCharX
- clc
- adc #4
- sta XCO
-
- lda FCharY
- sec
- sbc #4
- sta YCO
-
- lda #looseb
- sta IMAGE
- lda #ora
- sta OPACITY
- lda #UseLayrsave
- jmp addmid
-*/
+//-------------------------------
+// Draw Falling Floor
+//-------------------------------
+DrawFF()
+    // normal
+    FCharFace = 1
+    // mobframe # (use as temp store)
+    FCharImage = IMAGE
+    // background tables
+    addmid.char = 0
+    // A-section
+    YCO = FCharY - 3
+    IMAGE = maska[floor]:i
+    OPACITY = and
+    addmid.type = UseLayrsave
+    ADDMID()
+    IMAGE = loosea[FCharImage]:i
+    OPACITY = ora
+    addmid.type = UseLay
+    ADDMID()
+    // D-section
+    IMAGE = loosed[FCharImage]:i
+    YCO = FCharY
+    OPACITY = sta
+    addmid.type = UseLayrsave
+    ADDMID()
+    // B-section (PORT: XCO from CVTX; the original's FCharX was the byte column)
+    XCO += 4
+    YCO = FCharY - 4
+    IMAGE = looseb
+    OPACITY = ora
+    addmid.type = UseLayrsave
+    : ADDMID()
+end
 
 //-------------------------------
 //

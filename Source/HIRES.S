@@ -49,7 +49,7 @@ locals2 = $18
 */
 
 // Locals of the image routines
-hires.locals[30:i 2:m]
+hires.locals[32:i 3:m]
 end
 lay.mode := hires.locals[0]:i           // and, ora, sta, eor, mask
 lay.x0 := hires.locals[1]:i             // left pixel
@@ -68,6 +68,9 @@ lay.x := hires.locals[13]:i             // span on the screen
 lay.y := hires.locals[14]:i
 lay.s := hires.locals[15]:i             // source channel in TABLE
 lay.d := hires.locals[16]:i             // destination channel in screen
+fastblack.width := hires.locals[30]:i   // bytes
+fastblack.height := hires.locals[31]:i
+fastblack.white := hires.locals[2]:m2
 lay.n := hires.locals[17]:i             // channels
 lay.right := hires.locals[18]:i
 lay.clipl := hires.locals[19]:i         // visible pixels [clipl, clipr), lines [clipt, clipb)
@@ -856,51 +859,55 @@ SETFASTAUX
 *  (width in bytes, height in pixels)
 *
 *-------------------------------
+*/
+//-------------------------------
+//
+//  F A S T B L A C K
+//
+//  Wipe a rectangular area to black2
+//
+//  In: XCO, YCO (bottom line), fastblack.width (bytes), fastblack.height (lines),
+//      fastblack.white (the original's color $ff, else black)
+//
+//-------------------------------
+FASTBLACK()
+    lay.x = XCO * 7
+    lay.n = fastblack.width * 28
+    lay.y = YCO - fastblack.height
+    lay.y += 1
+    tmp0 = lay.y < 0
+    tmp0 ? lay.y = 0
+    lay.row = YCO
+    tmp0 = lay.row >= ScrnLines
+    tmp0 ? lay.row = ScrnLines + -1
+    // PORT: clipped to the screen's right edge
+    lay.right = ScrnPixels - lay.x
+    lay.right *= 4
+    tmp0 = lay.n > lay.right
+    tmp0 ? lay.n = lay.right
+    tmp0 = lay.n <= 0
+    tmp0 ? :
+    : FASTBLACK.loop()
+end
 
-FASTBLACK
- lda color
- sta :smCOLOR+1
+FASTBLACK.loop()
+    tmp0 = lay.y > lay.row
+    tmp0 ? :
+    lay.d = lay.y * ScrnPixels
+    lay.d += lay.x
+    lay.d *= 4
+    fastblack.white ? FASTBLACK.white()
+    tmp0:m2 = ^fastblack.white
+    tmp0 ? block(lay.n, 0, 1, copy, screen[lay.d]:f, 0.0)
+    lay.y += 1
+    : FASTBLACK.loop()
+end
 
- lda PAGE
- sta :smPAGE+1
-
- lda XCO
- sta  :smXCO+1
-
- lda width
- sec
- sbc #1
- sta :smSTART+1
-
- lda YCO
- tax
- sbc height ;cs
- sta :smTOP+1
-
-:outloop
- lda YLO,x
- clc
-:smXCO adc #0
- sta :smod+1
-
- lda YHI,x
-:smPAGE adc #$20
- sta :smod+2
-
-:smCOLOR lda #$80
-
-:smSTART ldy #3
-
-:inloop
-:smod sta $2000,y ;BASE
- dey
- bpl :inloop
-
- dex
-:smTOP cpx #$ff
- bne :outloop
-
- rts
+FASTBLACK.white()
+    block(lay.n, 0, 1, copy, screen[lay.d]:f, 1.0)
+    :
+end
+/*
 
 *-------------------------------
 *
