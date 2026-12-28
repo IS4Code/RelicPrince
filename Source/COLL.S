@@ -1,3 +1,4 @@
+/*
 * coll
 org = $4500
  tr on
@@ -982,198 +983,150 @@ DBarr
 
 ]rts rts
 
-*-------------------------------
-*
-*  A N I M   C H A R
-*
-*  Get next frame from sequence table;
-*  update char data accordingly.
-*  We're now ready to draw this frame.
-*
-*-------------------------------
-ANIMCHAR
+*/
+//-------------------------------
+//
+//  A N I M   C H A R
+//
+//  Get next frame from sequence table;
+//  update char data accordingly.
+//  We're now ready to draw this frame.
+//
+//-------------------------------
+ANIMCHAR()
+    // get next element from seqtab & increment CharSeq
+    GETSEQ()
+    // frame #
+    tmp0 = getseq.v > 0
+    tmp0 ? : ANIMCHAR.frame()
+    // "change x" instruction?
+    tmp0 = getseq.v == chx
+    tmp0 ? : ANIMCHAR.chx()
+    tmp0 = getseq.v == chy
+    tmp0 ? : ANIMCHAR.chy()
+    tmp0 = getseq.v == aboutface
+    tmp0 ? : ANIMCHAR.aboutface()
+    tmp0 = getseq.v == goto
+    tmp0 ? : ANIMCHAR.goto()
+    tmp0 = getseq.v == up
+    tmp0 ? : ANIMCHAR.up()
+    tmp0 = getseq.v == down
+    tmp0 ? : ANIMCHAR.down()
+    tmp0 = getseq.v == act
+    tmp0 ? : ANIMCHAR.act()
+    tmp0 = getseq.v == setfall
+    tmp0 ? : ANIMCHAR.setfall()
+    tmp0 = getseq.v == ifwtless
+    tmp0 ? : ANIMCHAR.ifwtless()
+    tmp0 = getseq.v == jaru
+    // jar floorboards above
+    tmp0 ? jarabove = 1
+    tmp0 = getseq.v == jard
+    // jar floorboards below
+    tmp0 ? jarabove = -1
+    tmp0 = getseq.v == tap
+    tmp0 ? : ANIMCHAR.tap()
+    tmp0 = getseq.v == nextlevel
+    tmp0 ? GoneUpstairs()
+    tmp0 = getseq.v == effect
+    tmp0 ? : ANIMCHAR.effect()
+    // die and the rest: next
+    : ANIMCHAR()
+end
 
-:next jsr getseq ;get next byte from seqtab
- ;& increment CharSeq
+ANIMCHAR.frame()
+    CharPosn = getseq.v
+    :
+end
 
- cmp #chx ;"change x" instruction?
- bne :no1
+// next element is delta-x
+ANIMCHAR.chx()
+    GETSEQ()
+    addcharx.dx = getseq.v
+    ADDCHARX()
+    CharX = addcharx.x
+    : ANIMCHAR()
+end
 
- jsr getseq ;next byte is delta-x
+ANIMCHAR.chy()
+    GETSEQ()
+    CharY += getseq.v
+    : ANIMCHAR()
+end
 
- jsr addcharx
- sta CharX
+ANIMCHAR.aboutface()
+    CharFace = ^CharFace
+    : ANIMCHAR()
+end
 
- jmp :next
+// PORT: the target is one element, a position
+ANIMCHAR.goto()
+    GETSEQ()
+    CharSeq = getseq.v
+    : ANIMCHAR()
+end
 
-*-------------------------------
-:no1 cmp #chy
- bne :no2
+ANIMCHAR.up()
+    CharBlockY -= 1
+    // TODO addslicers (SUBS)
+    : ANIMCHAR()
+end
 
- jsr getseq
+ANIMCHAR.down()
+    CharBlockY += 1
+    // TODO addslicers (SUBS)
+    : ANIMCHAR()
+end
 
- clc
- adc CharY
- sta CharY
+ANIMCHAR.act()
+    GETSEQ()
+    CharAction = getseq.v
+    : ANIMCHAR()
+end
 
- jmp :next
+ANIMCHAR.setfall()
+    GETSEQ()
+    CharXVel = getseq.v
+    GETSEQ()
+    CharYVel = getseq.v
+    : ANIMCHAR()
+end
 
-*-------------------------------
-:no2 cmp #aboutface
- bne :no3
+// weightless? yes--branch, else skip the target
+ANIMCHAR.ifwtless()
+    tmp0 = weightless != 0
+    tmp0 ? : ANIMCHAR.goto()
+    CharSeq += 1
+    : ANIMCHAR()
+end
 
- lda CharFace
- eor #$ff
- sta CharFace
+// sound #: 0 alert guard, 1 footstep, 2 smack wall (all alert the guard)
+ANIMCHAR.tap()
+    GETSEQ()
+    tmp0 = getseq.v > 2
+    tmp0 ? : ANIMCHAR()
+    // TODO addsound Footstep (1), SmackWall (2)
+    alertguard = 1
+    : ANIMCHAR()
+end
 
- jmp :next
+// effect #
+ANIMCHAR.effect()
+    GETSEQ()
+    // TODO potioneffect (MISC) for effect 1
+    : ANIMCHAR()
+end
 
-*-------------------------------
-:no3 cmp #goto
- bne :no4
-
-:goto jsr getseq ;low byte of address
- pha
-
- jsr getseq ;high byte
-
- sta CharSeq+1
- pla
- sta CharSeq
-
- jmp :next
-
-*-------------------------------
-:no4 cmp #up
- bne :no5
-
- dec CharBlockY
-
- jsr addslicers
-
- jmp :next
-
-*-------------------------------
-:no5 cmp #down
- bne :no6
-
- inc CharBlockY
-
- jsr addslicers
-
- jmp :next
-
-*-------------------------------
-:no6 cmp #act
- bne :no7
-
- jsr getseq
- sta CharAction
-
- jmp :next
-
-:no7 cmp #setfall
- bne :no8
-
- jsr getseq
- sta CharXVel
-
- jsr getseq
- sta CharYVel
-
- jmp :next
-
-:no8 cmp #ifwtless
- bne :no9
-
- lda weightless ;weightless?
- bne :goto ;yes--branch
-
- jsr getseq
- jsr getseq ;skip 2 bytes
- jmp :next ;& continue
-
-:no9 cmp #die
- bne :no10
- jmp :next
-
-:no10 cmp #jaru
- bne :no11
-
- lda #1
- sta jarabove ;jar floorboards above
- jmp :next
-
-:no11 cmp #jard
- bne :no12
-
- lda #-1
- sta jarabove ;jar floorboards below
- jmp :next
-
-*-------------------------------
-:no12 cmp #tap
- bne :no13
-
- jsr getseq ;sound #
- cmp #0 ;0: alert guard
- beq :0
-
- cmp #1 ;1: footstep
- bne :1
- lda #Footstep
-:tap jsr addsound
-:0 lda #1
- sta alertguard
- jmp :next
-
-:1 cmp #2 ;2: smack wall
- bne :2
- lda #SmackWall
- bne :tap
-:2 jmp :next
-
-:no13 cmp #nextlevel
- bne :no14
-
- jsr GoneUpstairs
- jmp :next
-
-:no14 cmp #effect
- bne :no15
-
- jsr getseq ;effect #
- cmp #1
- bne :fx0
-
- jsr potioneffect
-:fx0 jmp :next
-
-:no15
-*-------------------------------
- sta CharPosn ;frame #
-
-]rts rts
-
-*-------------------------------
-* Char has gone upstairs
-* What do we do?
-*-------------------------------
-GoneUpstairs
- lda level
- cmp #13
- beq :ok ;no music for level 13
- cmp #4
- bne :1 ;mirror level is special
-:3 lda #s_Shadow
- bne :2
-
-:1 lda #s_Upstairs
-:2 ldx #25
- jsr cuesong
-
-:ok inc NextLevel
- rts
+//-------------------------------
+// Char has gone upstairs
+// What do we do?
+//-------------------------------
+GoneUpstairs()
+    // TODO cuesong s_Upstairs (s_Shadow on level 4, none on level 13)
+    NextLevel += 1
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1513,3 +1466,4 @@ DBarr2
  ds 1
  usr $a9,16,$b00,*-org
  lst off
+*/

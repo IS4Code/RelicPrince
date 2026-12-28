@@ -1,3 +1,4 @@
+/*
 * auto
 DemoDisk = 0
 org = $5400
@@ -1953,3 +1954,4 @@ getgdstrength
  ds 1
  usr $a9,17,$800,*-org
  lst off
+*/

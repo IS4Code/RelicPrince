@@ -49,7 +49,7 @@ locals2 = $18
 */
 
 // Locals of the image routines
-hires.locals[20:i 1:m]
+hires.locals[30:i 2:m]
 end
 lay.mode := hires.locals[0]:i           // and, ora, sta, eor, mask
 lay.x0 := hires.locals[1]:i             // left pixel
@@ -70,7 +70,13 @@ lay.s := hires.locals[15]:i             // source channel in TABLE
 lay.d := hires.locals[16]:i             // destination channel in screen
 lay.n := hires.locals[17]:i             // channels
 lay.right := hires.locals[18]:i
+lay.clipl := hires.locals[19]:i         // visible pixels [clipl, clipr), lines [clipt, clipb)
+lay.clipr := hires.locals[20]:i
+lay.clipt := hires.locals[21]:i
+lay.clipb := hires.locals[22]:i
+lay.bytes := hires.locals[23]:i         // width in bytes
 lay.fill := hires.locals[0]:m2          // clear the span instead of copying it
+lay.mirror := hires.locals[1]:m2
 
 /*
 * OPACITY codes
@@ -505,1219 +511,167 @@ shiftoffset
 :left dex
 ]rts rts
 
-*-------------------------------
-*
-*  L A Y E R S A V E
-*
-*  In:  Same as for LAY, plus PEELBUF (2 bytes)
-*  Out: PEELBUF (updated), PEELIMG (2 bytes), PEELXCO, PEELYCO
-*
-*  PEELIMG is 2-byte pointer to beginning of image table.
-*  (Hi byte = 0 means no image has been stored.)
-*
-*  PEELBUF is 2-byte pointer to first available byte in
-*  peel buffer.
-*
-*-------------------------------
-
-LAYRSAVE
- jsr PREPREP
-
- lda OPACITY
- bpl :normal ;PORT: OPACITY bit 7 = mirror -> m2
-
- LDA XCO
- SEC
- SBC WIDTH
- STA XCO
-
-:normal
- inc WIDTH ;extra byte to cover shift right
-
- jsr CROP
- bmi SKIPIT
-
- lda PEELBUF ;PEELBUF: 2-byte pointer to 1st
- sta PEELIMG ;available byte in peel buffer
- lda PEELBUF+1
- sta PEELIMG+1
-
- lda XCO
- sta PEELXCO
- sta :smXCO+1
-
- lda YCO
- sta PEELYCO
-
- lda PAGE ;spend 7 cycles now --
- sta :smPAGE+1 ;save 1 in loop
-
- ldy #0
-
- lda VISWIDTH
- beq SKIPIT
- sta (PEELBUF),y
- sta :smWIDTH+1
-
- sec
- sbc #1
- sta :smSTART+1
-
-* Continue
-
-:cont iny
-
- LDA YCO
- SEC
- SBC TOPEDGE
- STA (PEELBUF),y ;Height of onscreen portion ("VISHEIGHT")
-
- LDA PEELBUF
- CLC
- ADC #2
- STA PEELBUF
- BCC :ok
- INC PEELBUF+1
-:ok
-
-* Like FASTLAY in reverse
-
- ldx YCO
-
-:loop LDA YLO,X
- CLC
-:smXCO ADC #0 ;XCO
- STA :smBASE+1
-
- LDA YHI,X
-:smPAGE ADC #0 ;PAGE
- STA :smBASE+2
-
-:smSTART ldy #0 ;VISWIDTH-1
-
-:inloop
-:smBASE lda $2000,y
- STA (PEELBUF),Y
-
- dey
- bpl :inloop
-
-:smWIDTH LDA #0 ;VISWIDTH
- ADC PEELBUF ;assume cc
- STA PEELBUF
- BCC :2
- INC PEELBUF+1
-:2
- DEX
- CPX TOPEDGE
- BNE :loop
-
- JMP DONE
-
-SKIPIT lda #0
- sta PEELIMG+1 ;signal that peelbuf is empty
-
- JMP DONE
-
-*-------------------------------
-*
-*  L A Y
-*
-*  General routine to lay down an image on hi-res screen
-*  (Handles edge-clipping, bit-shifting, & mirroring)
-*
-*  Calls one of the following routines:
-*
-*    LayGen    General (OR, AND, STA)
-*    LayMask   Mask & OR
-*    LayXOR    Special XOR
-*
-*  Transfers control to MLAY if image is to be mirrored
-*
-*-------------------------------
-
-LAY
- lda OPACITY
- bpl :notmirr ;PORT: OPACITY bit 7 = mirror -> m2
-
- and #$7f
- sta OPACITY
- jmp MLAY
-
-:notmirr cmp #eor
- bne :1
- jmp LayXOR
-
-:1 cmp #mask
- bcc :2
- jmp LayMask
-
-:2 jmp LayGen
-
-*-------------------------------
-*
-*   General (AND/OR/STORE)
-*
-*-------------------------------
-LayGen
- jsr PREPREP
-
- jsr CROP
- bpl :cont
- jmp DONE
-:cont
- lda BANK
- sta :RAMRD1+1
- sta :RAMRD2+1
-
- LDX OFFSET
-
- LDA SHIFTL,X
- STA :91+1
- LDA SHIFTH,X
- STA :91+2
-
- LDA CARRYL,X
- STA :90+1
- STA :92+1
- LDA CARRYH,X
- STA :90+2
- STA :92+2
-
- LDA AMASKS,X
- STA :AMASK+1
- LDA BMASKS,X
- STA :BMASK+1
-
- LDX OPACITY
- LDA OPCODE,X
- STA :80
- STA :81
-
-* Preparation completed -- Lay down shape
-
- LDY YCO
-
-:nextline
- LDA YLO,Y
- CLC
- ADC XCO
- STA BASE
-
- LDA YHI,Y
- ADC PAGE
- STA BASE+1
-
- LDY OFFLEFT
- BEQ :2
-
-* (a) Left edge of image is offscreen
-* Take initial carry byte from image table
-
- DEY
-
-:RAMRD1 sta $c003 ;aux/main
- lda (IMAGE),y
- sta $c002 ;main
-
- TAX
-:90 LDA $FFFF,X ;CARRYn
- STA CARRY
-
- LDA IMAGE
- CLC
- ADC OFFLEFT
- STA IMAGE
- BCC :1
- INC IMAGE+1
-:1
- LDY #0
-
- LDA VISWIDTH
- STA WIDTH
- BNE :3
- BEQ :4 ;Zero width
-
-* (b) Left edge of image is onscreen
-* Take initial carry byte from screen
-
-:2 LDA (BASE),Y
-:AMASK AND #0
- STA CARRY
-
-* Lay line down left-to-right fast as you can
-
-:3
-:RAMRD2 sta $c003 ;aux/main
- lda (IMAGE),y
- sta $c002 ;main
-
- TAX
-:91 LDA $FFFF,X ;SHIFTn
- ORA CARRY ;Combine with carryover from previous byte
-
-:80 STA (BASE),Y ;STA/ORA/AND/EOR depending on OPACITY
- STA (BASE),Y
-
-:92 LDA $FFFF,X ;CARRYn
- STA CARRY ;Carry over to next byte
-
- INY
- CPY VISWIDTH
- BCC :3
-
-*  Extra byte on right (carryover)
-
- LDA OFFRIGHT
- BNE :5 ;Rightmost byte is offscreen
-
-:4 LDA (BASE),Y
-
-:BMASK AND #0
- ORA CARRY
-:81 STA (BASE),Y
- STA (BASE),Y
-
-*  Next line up
-
-:5 LDA WIDTH
- CLC
- ADC IMAGE
- STA IMAGE
- BCC :6
- INC IMAGE+1
-
-:6 DEC YCO
- LDY YCO
- CPY TOPEDGE
- BNE :nextline
-
-*  Restore parameters
-
-DONE LDA IMSAVE
- STA IMAGE
-
- LDA XSAVE
- STA XCO
- LDA YSAVE
- STA YCO
-
- RTS
-
-*-------------------------------
-*
-*  Mask, then OR
-*
-*-------------------------------
-]done jmp DONE
-
-LayMask
- ldx OPACITY ;4 = mask, 5 = visible mask
- lda OPCODE,x ;4 = and, 5 = sta
- sta :masksm1
- sta :masksm2
-
- jsr PREPREP
-
- jsr CROP
- bmi ]done
-
- lda BANK
- sta :RAMRD1+1
- sta :RAMRD2+1
-
- LDX OFFSET
-
- LDA SHIFTL,X
- STA :91+1
- sta :93+1
-
- LDA SHIFTH,X
- STA :91+2
- sta :93+2
-
- LDA CARRYL,X
- STA :90+1
- STA :92+1
- sta :94+1
- sta :96+1
-
- LDA CARRYH,X
- STA :90+2
- STA :92+2
- sta :94+2
- sta :96+2
-
- LDA AMASKS,X
- STA :AMASK+1
-
- LDA BMASKS,X
- STA :BMASK+1
-
- LDY YCO
-
-:nextline
- LDA YLO,Y
- CLC
- ADC XCO
- STA BASE
-
- LDA YHI,Y
- ADC PAGE
- STA BASE+1
-
- LDY OFFLEFT
- BEQ :2
-
-* (a) Left edge of image is offscreen
-* Take initial carry byte from image table
-
- dey
-
-:RAMRD1 sta $c003
- lda (IMAGE),y
-; eor #$ff ;TEMP
-; ora #$80 ;TEMP
- sta $c002
-
- tax
-:96 lda $FFFF,x ;CARRYn
- sta carryim
-
- lda MASKTAB-$80,x
- tax
-:90 lda $FFFF,x ;CARRYn
- sta CARRY
-
- LDA IMAGE
- CLC
- ADC OFFLEFT
- STA IMAGE
- BCC :1
- INC IMAGE+1
-:1
- ldy #0
-
- LDA VISWIDTH
- STA WIDTH
- BNE :inloop
- BEQ :4 ;Zero width
-
-* (b) Left edge of image is onscreen
-* Take initial carry byte from screen
-
-:2
-:AMASK lda #0 ;AMASK
- sta CARRY
-
- and (BASE),y
- sta carryim
-
-* Lay line down left-to-right fast as you can
-
-:inloop
-
-:RAMRD2 sta $c003
- lda (IMAGE),y
-; eor #$ff ;TEMP
-; ora #$80 ;TEMP
- sta $c002
-
- tax
-
-:93 lda $FFFF,x ;SHIFTn
- ora carryim
- sta imbyte ;shifted image byte
-
-:94 lda $FFFF,x ;CARRYn
- sta carryim
-
- lda MASKTAB-$80,x
- tax
-
-:91 lda $FFFF,x ;SHIFTn
- ora CARRY
-:masksm1 and (BASE),y ;AND with mask byte
- ora imbyte ;OR with original image byte
- sta (BASE),y
-
-:92 lda $FFFF,x ;CARRYn
- sta CARRY ;Carry over to next byte
-
- iny
- cpy VISWIDTH
- bcc :inloop
-
-*  Extra byte on right (carryover)
-
- lda OFFRIGHT
- bne :5 ;Rightmost byte is offscreen
-
-:4
-:BMASK lda #0 ;BMASK
- ora CARRY
-:masksm2 and (BASE),y
- ora carryim
- sta (BASE),y
-
-*  Next line up
-
-:5 LDA WIDTH
- CLC
- ADC IMAGE
- STA IMAGE
- BCC :6
- INC IMAGE+1
-
-:6 DEC YCO
- LDY YCO
- CPY TOPEDGE
- beq :done
-
- jmp :nextline
-
-:done jmp DONE
-
-*-------------------------------
-*
-*  Special XOR
-*
-*  (OR, then shift 1 bit and XOR)
-*
-*-------------------------------
-
-LayXOR
- JSR PREPREP
-
- jsr CROP
- bpl :cont
- jmp DONE
-:cont
- lda BANK
- sta :RAMRD1+1
- sta :RAMRD2+1
-
- LDX OFFSET
-
- LDA SHIFTL,X
- STA :91+1
- LDA SHIFTH,X
- STA :91+2
-
- LDA CARRYL,X
- STA :90+1
- STA :92+1
- LDA CARRYH,X
- STA :90+2
- STA :92+2
-
- jsr shiftoffset ;shift 1 bit right
-
- lda SHIFTL,x
- sta :s1+1
- lda SHIFTH,x
- sta :s1+2
-
- lda CARRYL,x
- sta :c1+1
- sta :c2+1
- lda CARRYH,x
- sta :c1+2
- sta :c2+2
-
- LDA AMASKS,X
- STA :AMASK+1
-
-* Omit opcode setting
-
- LDY YCO
-
-:0 LDA YLO,Y
- CLC
- ADC XCO
- STA BASE
-
- LDA YHI,Y
- ADC PAGE
- STA BASE+1
-
- LDY OFFLEFT
- BEQ :2
-
-*  (a) Left edge offscreen
-*  Take CARRY from off left edge
-
- DEY
-
-:RAMRD1 sta $c003
- lda (IMAGE),y
- sta $c002
-
- TAX
-:c2 lda $FFFF,x ;CARRYn+1
- sta carryim
-
-:90 LDA $FFFF,X ;CARRYn
- STA CARRY
-
- LDA IMAGE
- CLC
- ADC OFFLEFT
- STA IMAGE
- BCC :1
- INC IMAGE+1
-
-:1 LDY #0
-
- LDA VISWIDTH
- STA WIDTH
- BNE :inloop
- BEQ :4 ;Zero width
-
-* (b) Left edge onscreen
-* Start a new line at left edge
-
-:2 lda (BASE),y
-:AMASK and #0 ;AMASK
- sta CARRY
-
- lda #0 ;0 XOR X == X
- sta carryim
-
-* Lay line down left-to-right fast as you can
-
-:inloop
-
-:RAMRD2 sta $c003
- lda (IMAGE),y
- sta $c002
-
- tax
-
-:s1 lda $FFFF,x ;SHIFTn+1
- ora carryim
- sta imbyte
-
-:c1 lda $FFFF,x ;CARRYn+1
- sta carryim
-
-:91 lda $FFFF,x ;SHIFTn
- ora CARRY ;Combine with carryover from previous byte
-
- ora (BASE),y
- eor imbyte
-
- ora #$80 ;set hibit
- sta (BASE),y
-
-:92 LDA $FFFF,X ;CARRYn
- STA CARRY ;Carry over to next byte
-
- INY
- CPY VISWIDTH
- BCC :inloop
-
-*  Extra byte on right (carryover)
-
- LDA OFFRIGHT
- BNE :5 ;Rightmost byte is offscreen
-
-:4 lda CARRY ;0's in unused part of byte
-
- ora (BASE),y
- eor carryim
-
- ora #$80
- sta (BASE),y
-
-*  Next line up
-
-:5 LDA WIDTH
- CLC
- ADC IMAGE
- STA IMAGE
- BCC :6
- INC IMAGE+1
-
-:6 DEC YCO
- LDY YCO
- CPY TOPEDGE
- beq :done
-
- jmp :0
-
-*  Restore parameters
-
-:done jmp DONE
-
-*-------------------------------
-*
-*  M I R R O R    L A Y
-*
-*  Called by LAY
-*
-*  Specified starting byte (XCO, YCO) is image's bottom
-*  right corner, not bottom left; bytes are read off image
-*  table R-L, T-B and mirrored before printing.
-*
-*  In:  A = OPACITY, sans bit 7
-*
-*-------------------------------
-
-MLAY ;A = OPACITY
- cmp #eor
- bne :1
- jmp MLayXOR
-
-:1 cmp #mask
- bcc :2
- jmp MLayMask
-
-:2 jmp MLayGen
-
-*-------------------------------
-*
-*  General (AND/OR/STORE)
-*
-*-------------------------------
-MLayGen
- JSR PREPREP
-
- LDA XCO
- SEC
- SBC WIDTH
- STA XCO
-
- jsr CROP
- bpl :cont
- jmp DONE
-:cont
- lda BANK
- sta :RAMRD1+1
- sta :RAMRD2+1
-
- LDX OFFSET
-
- LDA SHIFTL,X
- STA :91+1
- LDA SHIFTH,X
- STA :91+2
-
- LDA CARRYL,X
- STA :90+1
- STA :92+1
- LDA CARRYH,X
- STA :90+2
- STA :92+2
-
- LDA AMASKS,X
- STA AMASK
- LDA BMASKS,X
- STA BMASK
-
- LDX OPACITY
- LDA OPCODE,X
- STA :80
- STA :81
-
-* Lay on
-
- LDY YCO
-
-:0 LDA YLO,Y
- STA BASE
-
- LDA YHI,Y
- CLC
- ADC PAGE
- STA BASE+1
-
- LDY OFFLEFT
- BEQ :2
-
-* Take CARRY from off left edge
-
- LDY VISWIDTH
-
-:RAMRD1 sta $c003
- lda (IMAGE),y
- sta $c002
-
- TAX
-
- LDA MIRROR-$80,X
- TAX
-
-:90 LDA $FFFF,X ;CARRYn
- STA CARRY
-
-:1 DEY
- BPL :3
- BMI :4
-
-* Start a new line at left edge
-
-:2 LDY XCO
- LDA (BASE),Y
- AND AMASK
- STA CARRY
-
- LDY WIDTH
- DEY
-
-* Lay line down left-to-right fast as you can
-
-:3 STY YREG
-
-:RAMRD2 sta $c003
- lda (IMAGE),y
- sta $c002
-
- TAX
-
- LDA MIRROR-$80,X
- TAX
-
-:91 LDA $FFFF,X ;SHIFTn
- ORA CARRY ;Combine with carryover from previous byte
-
- LDY XCO
-:80 STA (BASE),Y ;STA/ORA/AND/EOR depending on OPACITY
- STA (BASE),Y
-
-:92 LDA $FFFF,X ;CARRYn
- STA CARRY ;Carry over to next byte
-
- INC BASE
-
- LDY YREG
- CPY RMOST
- BEQ :7
-
- DEY
- BPL :3
-
-*  Extra byte on right (carryover)
-
-:7 LDA OFFRIGHT
- BNE :5 ;Rightmost byte is offscreen
-
-:4 LDY XCO
- LDA (BASE),Y
-
- AND BMASK
- ORA CARRY
-:81 STA (BASE),Y
- STA (BASE),Y
-
-*  Next line up
-
-:5 LDA WIDTH
- CLC
- ADC IMAGE
- STA IMAGE
- BCC :6
- INC IMAGE+1
-
-:6 DEC YCO
- LDY YCO
- CPY TOPEDGE
-
- beq :done
- jmp :0
-
-:done JMP DONE
-
-*-------------------------------
-*
-*  Mask, then OR
-*
-*-------------------------------
-
-MLayMask
- ldx OPACITY ;4 = mask, 5 = visible mask
- lda OPCODE,x ;4 = and, 5 = sta
- sta :masksm1
- sta :masksm2
-
- JSR PREPREP
-
- LDA XCO
- SEC
- SBC WIDTH
- STA XCO
-
- jsr CROP
- bpl :cont
- jmp DONE
-:cont
- lda BANK
- sta :RAMRD1+1
- sta :RAMRD2+1
-
- LDX OFFSET
-
- LDA SHIFTL,X
- STA :91+1
- sta :93+1
-
- LDA SHIFTH,X
- STA :91+2
- sta :93+2
-
- LDA CARRYL,X
- STA :90+1
- STA :92+1
- sta :94+1
- sta :96+1
-
- LDA CARRYH,X
- STA :90+2
- STA :92+2
- sta :94+2
- sta :96+2
-
- LDA AMASKS,X
- STA :AMASK+1
- LDA BMASKS,X
- STA :BMASK+1
-
-* Lay on
-
- LDY YCO
-
-:0 LDA YLO,Y
- STA BASE
-
- LDA YHI,Y
- CLC
- ADC PAGE
- STA BASE+1
-
- LDY OFFLEFT
- BEQ :2
-
-* (a) Left edge offscreen
-* Take CARRY from off left edge
-
- LDY VISWIDTH
-
-:RAMRD1 sta $c003
- lda (IMAGE),y
-; eor #$ff ;TEMP
-; ora #$80 ;TEMP
- sta $c002
-
- TAX
- LDA MIRROR-$80,X
- TAX
-
-:96 lda $FFFF,x ;CARRYn
- sta carryim
-
- lda MASKTAB-$80,x
- tax
-:90 LDA $FFFF,X ;CARRYn
- STA CARRY
-
-:1 DEY
- BPL :3
- BMI :4
-
-* (b) Left edge onscreen
-* Start a new line at left edge
-
-:2 LDY XCO
-:AMASK lda #0 ;AMASK
- sta CARRY
-
- and (BASE),y
- sta carryim
-
- LDY WIDTH
- DEY
-
-* Lay line down left-to-right fast as you can
-
-:3 STY YREG
-
-:RAMRD2 sta $c003
- lda (IMAGE),y
-; eor #$ff ;TEMP
-; ora #$80 ;TEMP
- sta $c002
-
- TAX
- LDA MIRROR-$80,X
- TAX
-
-:93 lda $FFFF,x ;SHIFTn
- ora carryim
- sta imbyte
-
-:94 lda $FFFF,x ;CARRYn
- sta carryim
-
- lda MASKTAB-$80,x
- tax
-
-:91 LDA $FFFF,X ;SHIFTn
- ORA CARRY ;Combine with carryover from previous byte
-
- LDY XCO
-:masksm1 and (BASE),y
- ora imbyte
- STA (BASE),Y
-
-:92 LDA $FFFF,X ;CARRYn
- STA CARRY ;Carry over to next byte
-
- INC BASE
-
- LDY YREG
- CPY RMOST
- BEQ :7
-
- DEY
- BPL :3
-
-*  Extra byte on right (carryover)
-
-:7 LDA OFFRIGHT
- BNE :5 ;Rightmost byte is offscreen
-
-:4 LDY XCO
- LDA (BASE),Y
-
-:BMASK AND #0 ;BMASK
- ORA CARRY
-:masksm2 and (BASE),y
- ora carryim
- STA (BASE),Y
-
-*  Next line up
-
-:5 LDA WIDTH
- CLC
- ADC IMAGE
- STA IMAGE
- BCC :6
- INC IMAGE+1
-
-:6 DEC YCO
- LDY YCO
- CPY TOPEDGE
- beq :done
-
- jmp :0
-
-:done jmp DONE
-
-*-------------------------------
-*
-*  Special XOR
-*
-*-------------------------------
-
-MLayXOR
- JSR PREPREP
-
- LDA XCO
- SEC
- SBC WIDTH
- STA XCO
-
- jsr CROP
- bpl :cont
- jmp DONE
-:cont
- lda BANK
- sta :RAMRD1+1
- sta :RAMRD2+1
-
- LDX OFFSET
-
- LDA SHIFTL,X
- STA :91+1
- LDA SHIFTH,X
- STA :91+2
-
- LDA CARRYL,X
- STA :90+1
- STA :92+1
- LDA CARRYH,X
- STA :90+2
- STA :92+2
-
- jsr shiftoffset
-
- lda SHIFTL,x
- sta :s1+1
- lda SHIFTH,x
- sta :s1+2
-
- lda CARRYL,x
- sta :c1+1
- sta :c2+1
- lda CARRYH,x
- sta :c1+2
- sta :c2+2
-
- LDA AMASKS,X
- STA :AMASK+1
-
-* Lay on
-
- LDY YCO
-
-:0 LDA YLO,Y
- STA BASE
-
- LDA YHI,Y
- CLC
- ADC PAGE
- STA BASE+1
-
- LDY OFFLEFT
- BEQ :2
-
-* (a) Left edge offscreen
-* Take CARRY from off left edge
-
- LDY VISWIDTH
-
-:RAMRD1 sta $c003
- lda (IMAGE),y
- sta $c002
-
- TAX
- LDA MIRROR-$80,X
- TAX
-
-:c2 lda $FFFF,x ;CARRYn+1
- sta carryim
-
-:90 LDA $FFFF,X ;CARRYn
- STA CARRY
-
-:1 DEY
- BPL :3
- BMI :4
-
-* (b) Left edge onscreen
-* Start a new line at left edge
-
-:2 ldy XCO
-:AMASK lda #0 ;AMASK
- and (BASE),y
- sta CARRY
-
- lda #0
- sta carryim
-
- LDY WIDTH
- DEY
-
-* Lay line down left-to-right fast as you can
-
-:3 STY YREG
-
-:RAMRD2 sta $c003
- lda (IMAGE),y
- sta $c002
-
- TAX
-
- LDA MIRROR-$80,X
- TAX
-
-:s1 lda $FFFF,x ;SHIFTn
- ora carryim
- sta imbyte
-
-:c1 lda $FFFF,x ;CARRYn
- sta carryim
-
-:91 LDA $FFFF,X ;SHIFTn
- ORA CARRY ;Combine with carryover from previous byte
-
- LDY XCO
-
- ora (BASE),y
- eor imbyte
-
- ora #$80
- sta (BASE),Y
-
-:92 LDA $FFFF,X ;CARRYn
- STA CARRY ;Carry over to next byte
-
- INC BASE
-
- LDY YREG
- CPY RMOST
- BEQ :7
-
- DEY
- BPL :3
-
-*  Extra byte on right (carryover)
-
-:7 LDA OFFRIGHT
- BNE :5 ;Rightmost byte is offscreen
-
-:4 LDY XCO
-
- lda CARRY
-
- ora (BASE),Y
- eor carryim
-
- ora #$80
- STA (BASE),Y
-
-*  Next line up
-
-:5 LDA WIDTH
- CLC
- ADC IMAGE
- STA IMAGE
- BCC :6
- INC IMAGE+1
-
-:6 DEC YCO
- LDY YCO
- CPY TOPEDGE
- beq :done
-
- jmp :0
-
-:done JMP DONE
-
-*-------------------------------
-*
-* Peel
-*
-*-------------------------------
-PEEL
- sta $c004
-]ramrd1 sta $c003
-
- jmp fastlaySTA
 */
+//-------------------------------
+//
+//  L A Y
+//
+//  General image routine: offset, mirroring, cutoffs
+//
+//  In: XCO, OFFSET, YCO, IMAGE, TABLE, OPACITY (mask = mask/OR), MIRROR,
+//      LEFTCUT, RIGHTCUT (bytes), TOPCUT, BOTCUT (lines)
+//
+//-------------------------------
+LAY()
+    lay.mode = OPACITY
+    lay.mirror = MIRROR
+    lay.setup()
+    tmp0 = lay.mode == mask
+    tmp0 ? : LAY.mask()
+    : lay()
+end
+
+// mask/OR: clear under the image and its outline, then OR it on (the original's LayMask)
+LAY.mask()
+    lay()
+    lay.mode = ora
+    : lay()
+end
+
+// Left pixel and clip area; mirrored images end at XCO (the original moves XCO left by the width)
+lay.setup()
+    lay.x0 = XCO * 7
+    lay.x0 += OFFSET
+    lay.mirror ? lay.setup.mirror()
+    lay.clipl = LEFTCUT * 7
+    lay.clipr = RIGHTCUT * 7
+    tmp0 = lay.clipr > ScrnPixels
+    tmp0 ? lay.clipr = ScrnPixels
+    lay.clipt = TOPCUT
+    lay.clipb = BOTCUT
+    tmp0 = lay.clipb > ScrnLines
+    tmp0 ? lay.clipb = ScrnLines
+    :
+end
+
+lay.setup.mirror()
+    lay.hdr = IMAGE * 18
+    lay.right = TABLE[lay.hdr]:i
+    lay.x0 -= lay.right
+    :
+end
+
+//-------------------------------
+//
+//  L A Y E R S A V E
+//
+//  Save the screen under an image (one byte wider, for the offset) in the peel buffer
+//
+//  In:  Same as for LAY, plus PEELBUF
+//  Out: PEELBUF (updated), PEELIMG (-1 = nothing saved), PEELXCO, PEELYCO, PEELW, PEELH
+//
+//-------------------------------
+LAYRSAVE()
+    lay.mirror = MIRROR
+    lay.setup()
+    PEELIMG = -1
+    lay.hdr = IMAGE * 18
+    lay.width = TABLE[lay.hdr]:i
+    tmp0 = lay.width == 0
+    tmp0 ? :
+    lay.height = TABLE[lay.hdr + 1]:i
+    // Byte-aligned, with the extra byte to the right
+    lay.x = lay.x0 - OFFSET
+    lay.right = lay.x + lay.width
+    lay.right += 7
+    lay.top = YCO - lay.height
+    lay.top += 1
+    tmp0 = lay.x < lay.clipl
+    tmp0 ? lay.x = lay.clipl
+    tmp0 = lay.right > lay.clipr
+    tmp0 ? lay.right = lay.clipr
+    tmp0 = lay.top < lay.clipt
+    tmp0 ? lay.top = lay.clipt
+    lay.y = YCO + 1
+    tmp0 = lay.y > lay.clipb
+    tmp0 ? lay.y = lay.clipb
+    PEELW = lay.right - lay.x
+    PEELH = lay.y - lay.top
+    tmp0 = PEELW <= 0
+    tmp0 ? :
+    tmp0 = PEELH <= 0
+    tmp0 ? :
+    PEELIMG = PEELBUF
+    PEELXCO = lay.x
+    PEELYCO = lay.top
+    lay.n = PEELW * 4
+    lay.row = 0
+    : LAYRSAVE.loop()
+end
+
+LAYRSAVE.loop()
+    tmp0 = lay.row >= PEELH
+    tmp0 ? :
+    lay.d = PEELYCO + lay.row
+    lay.d *= ScrnPixels
+    lay.d += PEELXCO
+    lay.d *= 4
+    block(lay.n, copy, peelbuf[PEELBUF]:f, screen[lay.d]:f)
+    PEELBUF += lay.n
+    lay.row += 1
+    : LAYRSAVE.loop()
+end
+
+//-------------------------------
+//
+//  P E E L
+//
+//  Restore a saved underlayer
+//
+//  In: PEELIMG (start in peelbuf), PEELXCO, PEELYCO, PEELW, PEELH
+//
+//-------------------------------
+PEEL()
+    lay.n = PEELW * 4
+    lay.s = PEELIMG
+    lay.row = 0
+    : PEEL.loop()
+end
+
+PEEL.loop()
+    tmp0 = lay.row >= PEELH
+    tmp0 ? :
+    lay.d = PEELYCO + lay.row
+    lay.d *= ScrnPixels
+    lay.d += PEELXCO
+    lay.d *= 4
+    block(lay.n, copy, screen[lay.d]:f, peelbuf[lay.s]:f)
+    lay.s += lay.n
+    lay.row += 1
+    : PEEL.loop()
+end
 
 //-------------------------------
 //
 //  F A S T L A Y
 //
-//  No offset - no mirroring; clipped like the rest
+//  No offset - no mirroring - no clipping but the screen's
 //
 //  In: XCO, YCO, IMAGE, TABLE, OPACITY
 //
 //-------------------------------
 FASTLAY()
     lay.mode = OPACITY
+    : lay.fast()
+end
+
+lay.fast()
+    lay.mirror = 0
     lay.x0 = XCO * 7
+    lay.clipl = 0
+    lay.clipr = ScrnPixels
+    lay.clipt = 0
+    lay.clipb = ScrnLines
     : lay()
 end
 
@@ -1725,15 +679,15 @@ end
 //
 //  Lay image
 //
-//  PORT: an image is decoded into RGBA rows (one per column parity, since hires colours depend on it)
+//  PORT: an image is decoded into RGBA rows (per mirroring and column parity, since hires colours depend on it)
 //  and runs of pixels: on (ora), off (and) and on with their neighbours (mask, the original's MASKTAB);
 //  every mode is block copies or fills of spans, shaped for a native blit later
 //
-//  In: lay.mode, lay.x0, YCO, IMAGE, TABLE
+//  In: lay.mode, lay.mirror, lay.x0, lay.clip*, YCO, IMAGE, TABLE
 //
 //-------------------------------
 lay()
-    lay.hdr = IMAGE * 10
+    lay.hdr = IMAGE * 18
     lay.width = TABLE[lay.hdr]:i
     lay.height = TABLE[lay.hdr + 1]:i
     // Missing image
@@ -1744,7 +698,11 @@ lay()
     lay.parity = lay.x0 % 2
     tmp0 = lay.parity < 0
     tmp0 ? lay.parity += 2
+    lay.mirror ? lay.parity += 2
     lay.pixels = TABLE[lay.hdr + 2 + lay.parity]:i
+    lay.run = 0
+    lay.mirror ? lay.run = 6
+    lay.run += lay.hdr
     lay.fill = 0
     tmp0 = lay.mode == sta
     tmp0 ? : lay.rows()
@@ -1760,8 +718,8 @@ end
 
 // Copy the image's pixels where it is on
 lay.oring()
-    lay.run = TABLE[lay.hdr + 4]:i
-    lay.end = TABLE[lay.hdr + 5]:i * 3
+    lay.end = TABLE[lay.run + 7]:i * 3
+    lay.run = TABLE[lay.run + 6]:i
     lay.end += lay.run
     : lay.runs()
 end
@@ -1769,8 +727,8 @@ end
 // Clear where the image is off
 lay.anding()
     lay.fill = 1
-    lay.run = TABLE[lay.hdr + 6]:i
-    lay.end = TABLE[lay.hdr + 7]:i * 3
+    lay.end = TABLE[lay.run + 9]:i * 3
+    lay.run = TABLE[lay.run + 8]:i
     lay.end += lay.run
     : lay.runs()
 end
@@ -1778,8 +736,8 @@ end
 // Clear where the image or a horizontal neighbour is on
 lay.masked()
     lay.fill = 1
-    lay.run = TABLE[lay.hdr + 8]:i
-    lay.end = TABLE[lay.hdr + 9]:i * 3
+    lay.end = TABLE[lay.run + 11]:i * 3
+    lay.run = TABLE[lay.run + 10]:i
     lay.end += lay.run
     : lay.runs()
 end
@@ -1811,23 +769,23 @@ lay.rows.loop()
     : lay.rows.loop()
 end
 
-// Copy (or clear) one span, clipped to the screen
+// Copy (or clear) one span, clipped
 lay.span()
     lay.y = lay.top + lay.row
-    tmp0 = lay.y < 0
+    tmp0 = lay.y < lay.clipt
     tmp0 ? :
-    tmp0 = lay.y >= ScrnLines
+    tmp0 = lay.y >= lay.clipb
     tmp0 ? :
     lay.x = lay.x0 + lay.col
     lay.s = lay.row * lay.width
     lay.s += lay.col
     lay.s *= 4
     lay.s += lay.pixels
-    tmp0 = lay.x < 0
+    tmp0 = lay.x < lay.clipl
     tmp0 ? lay.span.left()
     lay.right = lay.x + lay.len
-    tmp0 = lay.right > ScrnPixels
-    tmp0 ? lay.len = ScrnPixels - lay.x
+    tmp0 = lay.right > lay.clipr
+    tmp0 ? lay.len = lay.clipr - lay.x
     tmp0 = lay.len <= 0
     tmp0 ? :
     lay.d = lay.y * ScrnPixels
@@ -1840,10 +798,11 @@ lay.span()
 end
 
 lay.span.left()
-    lay.right = lay.x * 4
-    lay.s -= lay.right
-    lay.len += lay.x
-    lay.x = 0
+    lay.right = lay.clipl - lay.x
+    lay.len -= lay.right
+    lay.right *= 4
+    lay.s += lay.right
+    lay.x = lay.clipl
     :
 end
 
@@ -1851,6 +810,7 @@ lay.span.fill()
     block(lay.n, 0, 1, copy, screen[lay.d]:f, 0.0)
     :
 end
+
 //-------------------------------
 //
 //  F A S T M A S K
@@ -1860,8 +820,7 @@ end
 //-------------------------------
 FASTMASK()
     lay.mode = mask
-    lay.x0 = XCO * 7
-    : lay()
+    : lay.fast()
 end
 /*
 *-------------------------------

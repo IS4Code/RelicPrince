@@ -1,3 +1,40 @@
+// ctrlsubs
+// Arguments and results of the routines (the original's registers)
+ctrlsubs.locals[29:i 3:m]
+end
+getadj.scrn := ctrlsubs.locals[0]:i
+getadj.x := ctrlsubs.locals[1]:i
+rdblock.scrn := ctrlsubs.locals[2]:i
+rdblock.x := ctrlsubs.locals[3]:i
+rdblock.y := ctrlsubs.locals[4]:i
+rdblock.id := ctrlsubs.locals[5]:i
+rdblock.index := ctrlsubs.locals[6]:i
+getbasex.x := ctrlsubs.locals[7]:i
+addcharx.dx := ctrlsubs.locals[8]:i
+addcharx.x := ctrlsubs.locals[9]:i
+getdist.d := ctrlsubs.locals[10]:i
+getblockx.x := ctrlsubs.locals[11]:i
+getblockx.block := ctrlsubs.locals[12]:i
+getblocky.y := ctrlsubs.locals[13]:i
+getblocky.block := ctrlsubs.locals[14]:i
+indexblock.y := ctrlsubs.locals[15]:i
+unindex.i := ctrlsubs.locals[16]:i
+unindex.x := ctrlsubs.locals[17]:i
+unindex.y := ctrlsubs.locals[18]:i
+facedx.dx := ctrlsubs.locals[19]:i
+jumpseq.n := ctrlsubs.locals[20]:i
+cropchar.x := ctrlsubs.locals[21]:i
+getedges.t := ctrlsubs.locals[22]:i
+mark.value := ctrlsubs.locals[23]:i
+cmpspace.id := ctrlsubs.locals[24]:i
+cmpbarr.id := ctrlsubs.locals[25]:i
+cmpbarr.code := ctrlsubs.locals[26]:i
+getseq.v := ctrlsubs.locals[27]:i
+getframe.n := ctrlsubs.locals[28]:i
+indexblock.os := ctrlsubs.locals[0]:m2
+quickfloor.half := ctrlsubs.locals[1]:m2
+cmpspace.space := ctrlsubs.locals[2]:m2
+
 /*
 * ctrlsubs
 org = $d000
@@ -130,110 +167,86 @@ maxmaxstr = 10 ;strength meter maximum
 
 thinner = 3
 
-*-------------------------------
-*
-*  R E A D   B L O C K
-*
-*  In:  A = screen #
-*       X = block x (0-9 onscreen)
-*       Y = block y (0-2 onscreen)
-*
-*  Out: A,X = objid
-*       Y = block # (0-29)
-*       BlueType, BlueSpec set
-*       tempscrn,tempblockx,tempblocky = onscreen block coords
-*
-*  - Offscreen block values are traced to their home screen
-*  - Screen 0 is treated as a solid mass
-*
-*-------------------------------
-RDBLOCK
- sta tempscrn
- stx tempblockx
- sty tempblocky
-
-RDBLOCK1
- jsr handler ;handle offscreen references
-
- lda tempscrn
- beq :nullscrn ;screen 0
- jsr calcblue ;returns BlueType/Spec
-
- ldy tempblocky
- lda Mult10,y
- clc
- adc tempblockx
- tay
- lda (BlueType),y
- and #idmask ;PORT: objid
- tax ;return result in X & A
- rts
-
-:nullscrn lda #block
- tax
- rts
-
-*-------------------------------
-*  Handle offscreen block references (recursive)
-
-handler lda tempblockx
- bpl :1
- jsr offleft
- jmp handler
-
-:1 cmp #10
- bcc :2
- jsr offrt
- jmp handler
-
-:2 lda tempblocky
- bpl :3
- jsr offtop
- jmp handler
-
-:3 cmp #3
- bcc :rts
- jsr offbot
- jmp handler
-
-:rts rts
-
-offtop clc
- adc #3
- sta tempblocky
-
- lda tempscrn
- jsr GETUP
- sta tempscrn
- rts
-
-offbot sec
- sbc #3
- sta tempblocky
-
- lda tempscrn
- jsr GETDOWN
- sta tempscrn
- rts
-
-offleft clc
- adc #10
- sta tempblockx
-
- lda tempscrn
- jsr GETLEFT
- sta tempscrn
- rts
-
-offrt sec
- sbc #10
- sta tempblockx
-
- lda tempscrn
- jsr GETRIGHT
- sta tempscrn
-]rts rts
 */
+//-------------------------------
+//
+//  R E A D   B L O C K
+//
+//  In:  rdblock.scrn, rdblock.x, rdblock.y (block, may be off screen)
+//  Out: rdblock.id = objid, rdblock.index = block (0-29) in the screen at blue (from CALCBLUE),
+//       tempscrn, tempblockx, tempblocky (the block's screen and position)
+//
+//-------------------------------
+RDBLOCK()
+    tempscrn = rdblock.scrn
+    tempblockx = rdblock.x
+    tempblocky = rdblock.y
+    : RDBLOCK1()
+end
+
+RDBLOCK1()
+    // handle offscreen references
+    handler()
+    // screen 0
+    tmp0 = tempscrn == 0
+    tmp0 ? : RDBLOCK1.nullscrn()
+    CALCBLUE.scrn = tempscrn
+    CALCBLUE()
+    rdblock.index = tempblocky * 10
+    rdblock.index += tempblockx
+    rdblock.id = BLUETYPE[blue + rdblock.index]:i
+    :
+end
+
+RDBLOCK1.nullscrn()
+    rdblock.id = solidblock
+    :
+end
+
+//  Handle offscreen block references
+handler()
+    tmp0 = tempblockx < 0
+    tmp0 ? : handler.offleft()
+    tmp0 = tempblockx >= 10
+    tmp0 ? : handler.offrt()
+    tmp0 = tempblocky < 0
+    tmp0 ? : handler.offtop()
+    tmp0 = tempblocky >= 3
+    tmp0 ? : handler.offbot()
+    :
+end
+
+handler.offtop()
+    tempblocky += 3
+    getadj.scrn = tempscrn
+    GETUP()
+    tempscrn = getadj.scrn
+    : handler()
+end
+
+handler.offbot()
+    tempblocky -= 3
+    getadj.scrn = tempscrn
+    GETDOWN()
+    tempscrn = getadj.scrn
+    : handler()
+end
+
+handler.offleft()
+    tempblockx += 10
+    getadj.scrn = tempscrn
+    GETLEFT()
+    tempscrn = getadj.scrn
+    : handler()
+end
+
+handler.offrt()
+    tempblockx -= 10
+    getadj.scrn = tempscrn
+    GETRIGHT()
+    tempscrn = getadj.scrn
+    : handler()
+end
 //-------------------------------
 //
 //  Get adjacent screen numbers
@@ -242,10 +255,6 @@ offrt sec
 //  Out: getadj.scrn = adjacent screen #
 //
 //-------------------------------
-ctrlsubs.locals[2:i]
-end
-getadj.scrn := ctrlsubs.locals[0]:i
-getadj.x := ctrlsubs.locals[1]:i
 
 GETLEFT()
     tmp0 = getadj.scrn == 0
@@ -316,529 +325,396 @@ GETSCRNS()
     :
 end
 
+//-------------------------------
+//
+//  G E T   B A S E   X
+//
+//  In: Char data; frame data
+//  Out: getbasex.x = character's base X-coord
+//
+//-------------------------------
+GETBASEX()
+    // # pixels to count in from left edge of image
+    addcharx.dx = Fdx - Ffoot
+    // Add to CharX in direction char is facing
+    ADDCHARX()
+    getbasex.x = addcharx.x
+    :
+end
+
+//-------------------------------
+//  Add addcharx.dx to CharX in direction char is facing
+//  In: addcharx.dx = # pixels to add (+ = fwd, - = bkwd)
+//  Out: addcharx.x = new char X-coord
+//-------------------------------
+ADDCHARX()
+    addcharx.x = CharX + addcharx.dx
+    CharFace ? addcharx.x = CharX - addcharx.dx
+    :
+end
+
+//-------------------------------
+// Add addcharx.dx to FCharX in direction FChar is facing
+//-------------------------------
+ADDFCHARX()
+    tmp0 = FCharFace == 0
+    tmp0 ? FCharX += addcharx.dx
+    FCharFace ? FCharX -= addcharx.dx
+    :
+end
+
+//-------------------------------
+// In: CharFace,CharBlockX,CharBlockY,CharScrn
+// Out: Results of RDBLOCK for block underfoot/in front/etc.
+//-------------------------------
+GETUNDERFT()
+    rdblock.x = CharBlockX
+    rdblock.y = CharBlockY
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+GETINFRONT()
+    infrontx = CharBlockX + 1
+    CharFace ? infrontx = CharBlockX - 1
+    rdblock.x = infrontx
+    rdblock.y = CharBlockY
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+GET2INFRONT()
+    rdblock.x = CharBlockX + 2
+    CharFace ? rdblock.x = CharBlockX - 2
+    rdblock.y = CharBlockY
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+GETBEHIND()
+    behindx = CharBlockX - 1
+    CharFace ? behindx = CharBlockX + 1
+    rdblock.x = behindx
+    rdblock.y = CharBlockY
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+GETABOVE()
+    abovey = CharBlockY - 1
+    rdblock.y = abovey
+    rdblock.x = CharBlockX
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+GETABOVEINF()
+    infrontx = CharBlockX + 1
+    CharFace ? infrontx = CharBlockX - 1
+    rdblock.x = infrontx
+    abovey = CharBlockY - 1
+    rdblock.y = abovey
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+GETABOVEBEH()
+    behindx = CharBlockX - 1
+    CharFace ? behindx = CharBlockX + 1
+    rdblock.x = behindx
+    abovey = CharBlockY - 1
+    rdblock.y = abovey
+    rdblock.scrn = CharScrn
+    : RDBLOCK()
+end
+
+//-------------------------------
+//
+//  G E T   D I S T A N C E
+//
+//  In: Char data
+//  Out: getdist.d = # of pixels (0-13) to add to CharX to move
+//       char base X-coord to end of current block
+//
+//-------------------------------
+GETDIST()
+    GETBASEX()
+    getblockx.x = getbasex.x
+    : GETDIST1()
+end
+
+// In: getblockx.x
+GETDIST1()
+    GETBLOCKXP()
+    getdist.d = 13 - OFFSET
+    CharFace ? getdist.d = OFFSET
+    :
+end
+
+//-------------------------------
+//
+//  G E T   B L O C K   E D G E
+//
+//  In:  getblockx.block = block # (-5 to 14)
+//  Out: getblockx.x = screen X-coord of left edge
+//
+//-------------------------------
+GETBLOCKEJ()
+    getblockx.x = getblockx.block * 14
+    getblockx.x += ScrnLeft
+    :
+end
+
+//-------------------------------
+//
+//  G E T   B L O C K   X
+//
+//  In:  getblockx.x = X-coord
+//  Out: getblockx.block = # of the 14-pixel-wide block within which
+//           this pixel falls (0-9 onscreen)
+//       OFFSET = pixel within this block
+//
+//  - Use GETBLOCKXP for objects on center plane
+//  - Use GETBLOCKX for absolute X-coords & foreground plane
+//
+//  PORT: BlockTable/PixelTable computed: blocks start at ScrnLeft = 58 = 2 + 4 * 14
+//
+//-------------------------------
+GETBLOCKXP()
+    getblockx.x -= angle
+    : GETBLOCKX()
+end
+
+GETBLOCKX()
+    OFFSET = getblockx.x - 2
+    getblockx.block = OFFSET / 14
+    // Floored division
+    tmp0 = OFFSET < 0
+    tmp0 ? getblockx.block -= 1
+    OFFSET = getblockx.block * 14
+    OFFSET = getblockx.x - 2 - OFFSET
+    tmp0 = OFFSET >= 14
+    tmp0 ? GETBLOCKX.fix()
+    getblockx.block -= 4
+    :
+end
+
+// An exact negative multiple was floored once too far
+GETBLOCKX.fix()
+    OFFSET -= 14
+    getblockx.block += 1
+    :
+end
+
+//-------------------------------
+//
+//  G E T   B L O C K   Y
+//
+//  In: getblocky.y = screen Y-coord
+//  Out: getblocky.block = block y (3 = o.s. below, -1 above)
+//
+//  - Use GETBLOCKYP for objects on center plane
+//  - Use GETBLOCKY for absolute Y-coords & foreground plane
+//
+//-------------------------------
+GETBLOCKY()
+    getblocky.block = 3
+    : GETBLOCKY.loop()
+end
+
+GETBLOCKY.loop()
+    tmp0 = getblocky.y >= BlockTop[getblocky.block + 1]:i
+    tmp0 ? :
+    getblocky.block -= 1
+    tmp0 = getblocky.block >= 0
+    tmp0 ? : GETBLOCKY.loop()
+    :
+end
+
+GETBLOCKYP()
+    getblocky.block = 3
+    : GETBLOCKYP.loop()
+end
+
+GETBLOCKYP.loop()
+    tmp0 = getblocky.y >= FloorY[getblocky.block + 1]:i
+    tmp0 ? :
+    getblocky.block -= 1
+    tmp0 = getblocky.block >= 0
+    tmp0 ? : GETBLOCKYP.loop()
+    :
+end
+
+//-------------------------------
+//
+//  I N D E X   B L O C K
+//
+//  Index (tempblockx,tempblocky)
+//  Return indexblock.y = block # (0-29) and indexblock.os clear if block is onscreen
+//         indexblock.y = 0 to 9 and indexblock.os if block is on screen above
+//         indexblock.y = 30 and indexblock.os if block is o.s.
+//
+//-------------------------------
+INDEXBLOCK()
+    indexblock.os = 1
+    tmp0 = tempblocky < 0
+    tmp0 ? : INDEXBLOCK.above()
+    indexblock.y = 30
+    tmp0 = tempblocky >= 3
+    tmp0 ? :
+    tmp0 = tempblockx < 0
+    tmp0 ? :
+    tmp0 = tempblockx >= 10
+    tmp0 ? :
+    indexblock.y = tempblocky * 10
+    indexblock.y += tempblockx
+    indexblock.os = 0
+    :
+end
+
+INDEXBLOCK.above()
+    indexblock.y = tempblockx
+    :
+end
+
+//-------------------------------
+//
+//  U N I N D E X
+//
+//  In: unindex.i = block index (0-29)
+//  Out: unindex.x = blockx, unindex.y = blocky
+//
+//-------------------------------
+UNINDEX()
+    unindex.y = unindex.i / 10
+    unindex.x = unindex.i % 10
+    :
+end
+
+//-------------------------------
+//
+//  G E T   B A S E   B L O C K
+//
+//  In: Char data
+//  Out: CharBlockX
+//
+//-------------------------------
+GETBASEBLOCK()
+    GETBASEX()
+    getblockx.x = getbasex.x
+    GETBLOCKXP()
+    CharBlockX = getblockx.block
+    :
+end
+
+//-------------------------------
+//
+//  F A C E   D X
+//
+//  In: CharFace; facedx.dx
+//  Out: facedx.dx if char is facing right, -facedx.dx if facing left
+//
+//-------------------------------
+FACEDX()
+    CharFace ? facedx.dx =- facedx.dx
+    :
+end
+
+//-------------------------------
+//
+//  J U M P S E Q
+//
+//  Jump to some other point in sequence table
+//  In: jumpseq.n = sequence # (1-127)
+//
+//-------------------------------
+JUMPSEQ()
+    CharSeq = seqtab[jumpseq.n + -1]:i
+    :
+end
+
+//  Similar routine for Opponent
+OPJUMPSEQ()
+    OpSeq = seqtab[jumpseq.n + -1]:i
+    :
+end
+
+//-------------------------------
+//
+//  I N D E X   C H A R
+//
+//  In: Char data; GETEDGES results
+//  Out: FCharIndex = character block index
+//
+//-------------------------------
+INDEXCHAR()
+    tmp0 = CharAction != 1
+    tmp0 ? : INDEXCHAR.blocks()
+    // If CharAction = 1 (on solid ground) use leftblock/bottomblock
+    tempblocky = bottomblock
+    tempblockx = leftblock
+    : INDEXCHAR.cont()
+end
+
+// else use CharBlockX/Y
+INDEXCHAR.blocks()
+    tempblocky = CharBlockY
+    tempblockx = CharBlockX
+    : INDEXCHAR.cont()
+end
+
+INDEXCHAR.cont()
+    // if falling or climbing up
+    tmp0 = CharPosn >= 135
+    tmp1 = CharPosn < 149
+    tmp0:m2 *= tmp1:m2
+    tmp1 = CharPosn == 2
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = CharPosn == 3
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = CharPosn == 4
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = CharPosn == 6
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? tempblockx -= 1
+    INDEXBLOCK()
+    FCharIndex = indexblock.y
+    :
+end
+
+//-------------------------------
+//
+//  S E T   U P   C H A R
+//
+//  Set up character for FRAMEADV
+//  In: Char data
+//  Out: FChar data
+//
+//  Translate char data into the form "addchar" expects
+//  (Decode image #; get actual 280 x 192 screen coords)
+//
+//-------------------------------
+SETUPCHAR()
+    // (can call cropchar later)
+    zerocrop()
+    GETFRAMEINFO()
+    FCharFace = CharFace
+    // get FCharImage & Table (PORT: decoded already)
+    FCharImage = Fimage
+    FCharTable = Ftable
+    // A := CharX + Fdx, in a different coord system, X := 2X
+    addcharx.dx = Fdx
+    ADDCHARX()
+    FCharX = addcharx.x - ScrnLeft
+    FCharX *= 2
+    FCharY = Fdy + CharY
+    FCharY -= ScrnTop
+    // Odd pixel flag and facing match --> odd X-coord
+    tmp0 = Fodd == FCharFace
+    tmp0 ? FCharX += 1
+    :
+end
 /*
-*-------------------------------
-*
-*  G E T   B A S E   X
-*
-*  In: Char data; frame data
-*
-*  Out: A = character's base X-coord
-*
-*-------------------------------
-GETBASEX
- lda Fcheck
- and #Ffootmark ;PORT: Fcheck foot field
-  ;# pixels to count in from left edge of image
- eor #$ff
- clc
- adc #1 ;- Fcheck
-
- clc
- adc Fdx ;Fdx (+ = fwd, - = bkwd)
-
- jmp ADDCHARX ;Add to CharX in direction char is facing
-
-*-------------------------------
-*
-*  Add A to CharX in direction char is facing
-*
-*  In: A = # pixels to add (+ = fwd, - = bkwd)
-*      CharX = original char X-coord
-*      CharFace = direction char is facing
-*
-*  Out: A = new char X-coord
-*
-*-------------------------------
-ADDCHARX
- bit CharFace ;-1 = left (normal)
- bpl :right ;0 = right (mirrored)
-
- eor #$ff
- clc
- adc #1 ;A := -A
-
-:right clc
- adc CharX
- rts
-
-*-------------------------------
-*
-* Add A to FCharX
-* (A range: -127 to 127)
-*
-* In: A; FChar data
-* Out: FCharX
-*
-*-------------------------------
-ADDFCHARX
- sta ztemp
- bpl :1 ;hibit clr
-
- lda #0
- sec
- sbc ztemp
- sta ztemp ;make it posititve
-
- lda #$ff ;hibit set
-:1 eor FCharFace
- bmi :left
-
- lda ztemp
- clc
- adc FCharX
- sta FCharX
-
- lda FCharX+1
- adc #0
- sta FCharX+1
- rts
-
-:left lda FCharX
- sec
- sbc ztemp
- sta FCharX
-
- lda FCharX+1
- sbc #0
- sta FCharX+1
- rts
-
-*-------------------------------
-*
-* In: CharFace,CharBlockX,CharBlockY,CharScrn
-*
-* Out: Results of RDBLOCK for block underfoot/in front/etc.
-*
-*-------------------------------
-GETUNDERFT
- ldx CharBlockX
- ldy CharBlockY
- lda CharScrn
- jmp RDBLOCK
-
-GETINFRONT
- ldx CharFace
- inx
- lda CharBlockX
- clc
- adc plus1,x
- sta infrontx
- tax
-
- ldy CharBlockY
- lda CharScrn
- jmp RDBLOCK
-
-GET2INFRONT
- ldx CharFace
- inx
- lda CharBlockX
- clc
- adc plus1,x
- clc
- adc plus1,x
- tax
-
- ldy CharBlockY
- lda CharScrn
- jmp RDBLOCK
-
-GETBEHIND
- ldx CharFace
- inx
- lda CharBlockX
- clc
- adc minus1,x
- sta behindx
- tax
-
- ldy CharBlockY
- lda CharScrn
- jmp RDBLOCK
-
-GETABOVE
- ldy CharBlockY
- dey
- sty abovey
-
- ldx CharBlockX
- lda CharScrn
- jmp RDBLOCK
-
-GETABOVEINF
- ldx CharFace
- inx
- lda CharBlockX
- clc
- adc plus1,x
- sta infrontx
- tax
-
- ldy CharBlockY
- dey
- sty abovey
-
- lda CharScrn
- jmp RDBLOCK
-
-GETABOVEBEH
- ldx CharFace
- inx
- lda CharBlockX
- clc
- adc minus1,x
- sta behindx
- tax
-
- ldy CharBlockY
- dey
- sty abovey
-
- lda CharScrn
- jmp RDBLOCK
-
-*-------------------------------
-*
-*  G E T   D I S T A N C E
-*
-*  In: Char data
-*
-*  Out: A = # of pixels (0-13) to add to CharX to move
-*       char base X-coord to end of current block
-*
-*-------------------------------
-GETDIST
- jsr GETBASEX ;returns A = base X-coord
-
-GETDIST1
- jsr GETBLOCKXP ;returns A = block #, OFFSET = pixel #
-
- lda CharFace ;0=right, -1=left
- beq :facingright
-
-:facingleft
- lda OFFSET
- rts
-
-:facingright
- lda #13
- sec
- sbc OFFSET
- rts
-
-*-------------------------------
-*
-*  G E T   B L O C K   E D G E
-*
-*  In:  A = block # (-5 to 14)
-*  Out: A = screen X-coord of left edge
-*
-*-------------------------------
-GETBLOCKEJ
- clc
- adc #5
- tax
- lda BlockEdge,x
- rts
-
-*-------------------------------
-*
-*  G E T   B L O C K   X
-*
-*  In:  A = X-coord
-*
-*  Out: A = # of the 14-pixel-wide block within which
-*           this pixel falls (0-9 onscreen)
-*
-*       OFFSET = pixel within this block
-*
-*  - Use GETBLOCKXP for objects on center plane
-*  - Use GETBLOCKX for absolute X-coords & foreground plane
-*
-*-------------------------------
-GETBLOCKXP
- sec
- sbc #angle
-
-GETBLOCKX
- tay
-
- lda PixelTable,y
- sta OFFSET
-
- lda BlockTable,y
- rts
-
-*-------------------------------
-*
-*  G E T   B L O C K   Y
-*
-*  In: A = screen Y-coord (0-255)
-*
-*  Out: A = block y (3 = o.s.)
-*
-*  - Use GETBLOCKYP for objects on center plane
-*  - Use GETBLOCKY for absolute Y-coords & foreground plane
-*
-*-------------------------------
-GETBLOCKY
- ldx #3
-:loop cmp BlockTop+1,x
- bcs :gotY
- dex
- bpl :loop
-:gotY txa
- rts
-
-
-GETBLOCKYP
- ldx #3
-:loop cmp FloorY+1,x
- bcs :gotY
- dex
- bpl :loop
-:gotY txa
-]rts rts
-
-*-------------------------------
-*
-*  I N D E X   B L O C K
-*
-*  Index (tempblockx,tempblocky)
-*
-*  Return y = block # (0-29) and cc if block is onscreen
-*         y = 0 to 9 and cs if block is on screen above
-*         y = 30 and cs if block is o.s.
-*
-*-------------------------------
-INDEXBLOCK
- ldy tempblocky
- bmi :above
- cpy #3
- bcs :os
-
- lda tempblockx
- cmp #10
- bcs :os ;0 <= tempblockx <= 9
-
- clc
- adc Mult10,y
-
- tay ;return y = block #
- clc ;and carry clr
- rts
-
-:os ldy #30
- sec ;and carry set
- rts
-
-:above ldy tempblockx
- sec
-]rts rts
-
-*-------------------------------
-*
-*  U N I N D E X
-*
-*  In: A = block index (0-29)
-*  Out: A = blockx, X = blocky
-*
-*-------------------------------
-UNINDEX
- ldx #0
-:loop cmp #10
- bcc ]rts
- sec
- sbc #10
- inx
- bne :loop
-]rts rts
-
-*-------------------------------
-*
-*  G E T   B A S E   B L O C K
-*
-*  In: Char data
-*  Out: CharBlockX
-*
-*-------------------------------
-GETBASEBLOCK
- jsr getbasex
- jsr getblockxp
- sta CharBlockX
-]rts rts
-
-*-------------------------------
-*
-*  F A C E   D X
-*
-*  In: CharFace; A = DX
-*
-*  Out: DX if char is facing right, -DX if facing left
-*
-*-------------------------------
-FACEDX
- bit CharFace
- bmi ]rts
-
- eor #$ff
- clc
- adc #1 ;negate
-
-]rts rts
-
-*-------------------------------
-*
-*  J U M P S E Q
-*
-*  Jump to some other point in sequence table
-*
-*  In: A = sequence # (1-127)
-*
-*-------------------------------
-JUMPSEQ
- sec
- sbc #1
- asl
- tax ;x = 2(a-1)
-
- lda seqtab,x
- sta CharSeq
-
- lda seqtab+1,x
- sta CharSeq+1
-]rts rts
-
-*-------------------------------
-*
-*  Similar routine for Opponent
-*
-*-------------------------------
-OPJUMPSEQ
- sec
- sbc #1
- asl
- tax ;x = 2(a-1)
-
- lda seqtab,x
- sta OpSeq
-
- lda seqtab+1,x
- sta OpSeq+1
-]rts rts
-
-*-------------------------------
-*
-*  I N D E X   C H A R
-*
-*  In: Char data; GETEDGES results
-*
-*  Out: FCharIndex = character block index
-*
-*-------------------------------
-INDEXCHAR
- lda CharAction
- cmp #1
- bne :4
-;If CharAction = 1 (on solid ground)
-;use leftblock/bottomblock
- lda bottomblock
- sta tempblocky
-
- lda leftblock
-:1 sta tempblockx
-
- lda CharPosn
- cmp #135
- bcc :2
- cmp #149
- bcc :climbup
-
-:2 cmp #2
- beq :fall
- cmp #3
- beq :fall
- cmp #4
- beq :fall
- cmp #6
- bne :3
-:fall
-:climbup dec tempblockx  ;if falling or climbing up
-
-:3 jsr indexblock
- sty FCharIndex
- rts
-
-* else use CharBlockX/Y
-
-:4 lda CharBlockY
- sta tempblocky
-
- lda CharBlockX
- jmp :1
-
-*-------------------------------
-*
-*  S E T   U P   C H A R
-*
-*  Set up character for FRAMEADV
-*
-*  In: Char data
-*  Out: FChar data
-*
-*  Translate char data into the form "addchar" expects
-*  (Decode image #; get actual 280 x 192 screen coords)
-*
-*-------------------------------
-SETUPCHAR
- jsr zerocrop ;(can call cropchar later)
-
- jsr GETFRAMEINFO
-
- lda CharFace
- sta FCharFace
-
- jsr decodeim ;get FCharImage & Table from
- ;encoded Fimage & Fsword data
- lda #0
- sta FCharX+1
-
- lda Fdx
- jsr addcharx ;A := CharX + Fdx
- sec
- sbc #ScrnLeft ;different coord system
- sta FCharX
-
- asl FCharX
- rol FCharX+1
- beq :pos
-
- lda FCharX
- cmp #$f0
- bcc :pos
- lda #$ff
- sta FCharX+1
-:pos  ;X := 2X
- lda Fdy
- clc
- adc CharY
- sec
- sbc #ScrnTop
- sta FCharY
-
- lda Fcheck
- eor FCharFace ;Look only at the hibits
- bmi :ok ;They don't match-->even X-coord
-;They match-->odd X-coord
- lda FCharX
- clc
- adc #1
- sta FCharX
- bcc :ok
- inc FCharX+1
-:ok
-]rts rts
 
 *-------------------------------
 *
@@ -894,74 +770,39 @@ SETUPSWORD
 
  jmp ADDSWORDOBJ
 
-*-------------------------------
-*
-*  G E T   F R A M E
-*
-*  In: A = frame # (1-192)
-*  Out: framepoint = 2-byte pointer to frame def table
-*
-*-------------------------------
-GETFRAME ;Kid uses main char set
- jsr getfindex
- lda framepoint
- clc
- adc #Fdef
- sta framepoint
- lda framepoint+1
- adc #>Fdef
- sta framepoint+1
- rts
+*/
+//-------------------------------
+//
+//  G E T   F R A M E
+//
+//  In: getframe.n = frame # (1-based)
+//  Out: framepoint = the frame's first integer in FRAMESET (its flags at framepoint / 2)
+//
+//-------------------------------
+// Kid uses main char set
+GETFRAME()
+    FRAMESET:s = Fdef
+    : getfindex()
+end
 
-*-------------------------------
-getaltframe1 ;Enemy uses alt set 1
- jsr getfindex
- lda framepoint
- clc
- adc #altset1
- sta framepoint
- lda framepoint+1
- adc #>altset1
- sta framepoint+1
- rts
+// Enemy uses alt set 1
+getaltframe1()
+    FRAMESET:s = altset1
+    : getfindex()
+end
 
-*-------------------------------
-getaltframe2 ;Princess & Vizier use alt set 2
- jsr getfindex
- lda framepoint
- clc
- adc #altset2
- sta framepoint
- lda framepoint+1
- adc #>altset2
- sta framepoint+1
- rts
+// Princess & Vizier use alt set 2
+getaltframe2()
+    FRAMESET:s = altset2
+    : getfindex()
+end
 
-*-------------------------------
-getfindex
- sec
- sbc #1
- sta ztemp
- sta framepoint
-
- lda #0
- sta ztemp+1
- sta framepoint+1
-
- asl framepoint
- rol framepoint+1
- asl framepoint
- rol framepoint+1 ;2-byte multiply by 4
-
- lda framepoint
- clc
- adc ztemp
- sta framepoint
-
- lda framepoint+1
- adc ztemp+1
- sta framepoint+1 ;make it x5
- rts
+getfindex()
+    framepoint = getframe.n - 1
+    framepoint *= 6
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1055,513 +896,421 @@ decodeswim
  sta FCharTable
  rts
 
-*-------------------------------
-*
-*  G E T   E D G E S
-*
-*  Get edges of character image
-*
-*  In: FChar data as set by "setframe"
-*
-*  Out: leftej/rightej/topej = boundaries of image (140-res)
-*       leftblock, rightblock, topblock, bottomblock
-*       CDLeftEj, CDRightEj (for coll detection)
-*       imheight, imwidth
-*
-*-------------------------------
-GETEDGES
- lda FCharImage
- ldx FCharTable
- jsr dimchar ;return A = image width, x = height
- stx imheight
-
- tax ;image width in bytes
- lda Mult7,x ;in 1/2 pixels
- clc
- adc #1 ;add 1/2 pixel
- lsr ;and divide by 2
- sta imwidth ;to get width in pixels
-
- lda FCharX+1
- lsr
- lda FCharX
- ror
- clc
- adc #ScrnLeft ;convert back to 140-res
-
-* (If facing LEFT, X-coord is leftmost pixel of LEFTMOST byte
-* of image; if facing RIGHT, leftmost pixel of RIGHTMOST byte.)
-
- ldx CharFace
- bmi :ok ;facing L
-;facing R
- sec
- sbc imwidth
-
-:ok sta leftej
- clc
- adc imwidth
- sta rightej
-
- lda FCharY
- sec
- sbc imheight
- clc
- adc #1
-
- cmp #192
- bcc :ok2
- lda #0
-
-:ok2 sta topej
-
- jsr getblocky
-
- cmp #3
- bne :1
- lda #-1 ;if o.s., call it -1
-
-:1 sta topblock
-
- lda FCharY
- jsr getblocky ;if o.s., call it 3
- sta bottomblock
-
- lda leftej
- jsr getblockx ;leftmost affected block
- sta leftblock
-
- lda rightej
- jsr getblockx ;rightmost affected block
- sta rightblock
-
-* get leading edge (for collision detection)
-
- lda #0
- sta ztemp
-
- lda Fcheck
- and #Fthinmark ;PORT: Fcheck thin flag
- beq :nothin
-
- lda #thinner ;make character 3 bits thinner
- sta ztemp ;on both sides
-
-:nothin lda leftej
- clc
- adc ztemp
- sta CDLeftEj
-
- lda rightej
- sec
- sbc ztemp
- sta CDRightEj
-
-]rts rts
-
-*===============================
-*
-*  Q U I C K   F L O O R
-*
-*  Mark for redraw whatever floorpieces character might be
-*  impinging on
-*
-*  In: CharData; GETEDGES results
-*
-*-------------------------------
-QUICKFLOOR
- lda CharPosn
- cmp #135
- bcc :2
- cmp #149
- bcc :climbup
-
-:2 lda CharAction
- cmp #1
- bne :1
-
- lda CharPosn
- cmp #78
- bcc ]rts
- cmp #80
- bcc :fall
-]rts rts
-
-:1 cmp #2
- beq :fall
- cmp #3
- beq :fall
- cmp #4
- beq :fall
- cmp #6
- bne ]rts
-
-:fall lda #markfloor
- ldx #>markfloor
- bne :cont1
-
-:climbup
- lda #markhalf
- ldx #>markhalf
-
-* Mark floorbuf/halfbuf for up to 6 affected blocks
-* Start with rightblock, work left to leftblock
-
-:cont1
- sta marksm1+1
- sta marksm2+1
- stx marksm1+2
- stx marksm2+2
-
- lda rightblock
-:loop sta tempblockx
-
- jsr markul
-
- lda tempblockx
- cmp leftblock
- beq ]rts
- sec
- sbc #1
- bpl :loop
-
-]rts rts
-
-* mark upper & lower blocks for this blockx
-
-markul
- lda bottomblock
- sta tempblocky
-
- jsr indexblock ;lower block
- lda #2
-marksm1 jsr markhalf
-
- lda topblock
- cmp bottomblock
- beq ]rts
- sta tempblocky
-
- jsr indexblock ;upper block
- lda #2
-marksm2 jmp markhalf
-
-*-------------------------------
-*
-*  Q U I C K  F G
-*
-*  Mark for redraw any f.g. elements char (or his sword)
-*  might be impinging on
-*
-*  In: Char data; left/right/top/bottomblock
-*
-*-------------------------------
-QUICKFG
-
-* Quick fix to cover sword
-
- lda CharSword
- cmp #2
- bcc :cont
-
- lda CharFace
- bpl :faceR
- dec leftblock
- jmp :cont
-
-:faceR inc rightblock
-
-* Continue
-
-:cont lda bottomblock
-:outloop
- sta tempblocky
-
- lda rightblock
-:loop sta tempblockx
-
- jsr indexblock
- lda #3
- jsr MARKFRED
-
- lda tempblockx
- cmp leftblock
- beq :end
- sec
- sbc #1
- bpl :loop
-:end
- lda tempblocky
- cmp topblock
- beq ]rts
- sec
- sbc #1
- bpl :outloop
- rts
-
-]bug jmp showpage
-
-*-------------------------------
-*
-*  C R O P   C H A R A C T E R
-*
-*  In: FChar data as set by "setframe"
-*      leftej,rightej, etc. as set by "getedges"
-*
-*  Out: FCharCL/CR/CU/CD
-*
-*-------------------------------
-CROPCHAR
-
-* If char is climbing stairs, mask door
-
- lda CharPosn
- cmp #224
- bcc :nost
- cmp #229
- bcs :nost
- lda doortop ;set by drawexitb
- clc
- adc #2
- cmp FCharY
- bcs :bug ;temp!
- sta FCharCU
-]rts rts
-:bug ldy #$F0
- jsr showpage
-:nost
-
-* If char is under solid (a&b) floor, crop top
-
- ldx leftblock
- ldy topblock
- lda CharScrn
- jsr rdblock
- cmp #block
- beq :1
- jsr cmpspace
- beq :not
-
-* Special case (more lenient): if char is jumping
-* up to touch ceiling
-
-:1 lda CharAction
- bne :10
- lda CharPosn
- cmp #79
- beq :2
- cmp #81
- bne :10
- beq :2
-
-* Otherwise, both left & right topblocks must be solid
-
-:10 ldx rightblock
- ldy topblock
- lda CharScrn
- jsr rdblock
- cmp #block
- beq :2
- jsr cmpspace
- beq  :not
-
-:2 ldx CharBlockY
- inx
- cpx #1
- beq :ok
-
- lda BlockTop,x
- cmp FCharY
- bcs :not
-
- sec
- sbc #floorheight
- cmp topej
- bcs :not
-
-:ok lda BlockTop,x
- sta FCharCU
- sta topej
-:not
-
-* If char is standing left of a panel, crop R
-* Char is considered "left" if CDLeftEj falls within
-* panel block
-
- lda CDLeftEj
- jsr getblockx
- sta blockx
-
- tax
- ldy CharBlockY
- lda CharScrn
- jsr rdblock
-
- cmp #panelwof
- beq :r
- cmp #panelwif
- bne :nor
-
-* Char's foot is within panel block
-* Special case: If character is hanging R, we don't
-* need to check his head
-
-:r lda CharFace
- bmi :cont
-
- lda CharAction
- cmp #2
- beq :r2 ;yes--hanging R
-
-* Check block to right of char's head
-
-:cont
- ldx blockx
- ldy topblock
- lda CharScrn
- jsr rdblock
-
- cmp #block
- beq :r2
- cmp #panelwof
- beq :r2
- cmp #panelwif
- bne :nor
-
-* Also a panel -- make a wall
-
-:r2 lda tempblockx
- asl
- asl
- clc
- adc #4
- sta FCharCR
- rts
-
-* Is char standing to L of solid block?
-* (i.e. does CDRightEj fall within block?)
-
-:nor
- lda CDRightEj
- jsr getblockx
- sta blockx
-
- tax
- ldy CharBlockY
- lda CharScrn
- jsr rdblock
-
- cmp #block
- bne :nob
-
-* Foot is under block--what about head?
-
- ldx blockx
- ldy topblock
- lda CharScrn
- jsr rdblock
-
- cmp #block
- bne :nob
-
-* Also a panel -- make a wall
-
-:yescrop
- lda tempscrn
- cmp CharScrn
- bne :nob
-
- lda tempblockx
- asl
- asl
- sta FCharCR
-:nob
- rts
-
-*-------------------------------
-*
-*  Z E R O   C R O P
-*
-*-------------------------------
-zerocrop
- lda #0
- sta FCharCU
- sta FCharCL
- lda #40
- sta FCharCR
- lda #192
- sta FCharCD
- rts
-
-*===============================
-*
-*  C O M P A R E   S P A C E
-*
-*  Is it a space (can you pass thru)?
-*  NOTE: Solid block is considered a space (it has no floor)
-*
-*  In: A = objid
-*  Out: 0 = space, 1 = floor
-*
-*-------------------------------
-CMPSPACE
- cmp #space
- beq :space
- cmp #pillartop
- beq :space
- cmp #panelwof
- beq :space
- cmp #block
- beq :space
- cmp #archtop1
- bcs :space
-
- lda #1
- rts
-
-:space lda #0
- rts
-
-*-------------------------------
-*
-*  C O M P A R E   B A R R I E R
-*
-*  Is it a barrier?
-*
-*  Return A = 0 if clear, else A = barrier code #
-*
-*-------------------------------
-CMPBARR
- cmp #panelwif
- beq :b1
- cmp #panelwof
- beq :b1
- cmp #gate
- bne :2
-
-:b1 lda #1 ;panel/gate
- rts
-
-:2 cmp #mirror
- beq :yes3
-
- cmp #slicer
- bne :3
-
-:yes3 lda #3 ;mirror/slicer
- rts
-
-:3 cmp #block
- bne :4
-
- lda #4 ;block
- rts
-:4
-:clear lda #0
-:rts rts
-
-:barr lda #1
-]rts rts
+*/
+//-------------------------------
+//
+//  G E T   E D G E S
+//
+//  Get edges of character image (140-res) and blocks it touches
+//
+//-------------------------------
+GETEDGES()
+    dimchar.image = FCharImage
+    dimchar.table = FCharTable
+    // image width & height
+    DIMCHAR()
+    imheight = dimchar.height
+    // width in pixels, rounded (bytes * 7 half pixels)
+    imwidth = dimchar.width * 7
+    imwidth += 1
+    imwidth /= 2
+    // convert back to 140-res (floored)
+    leftej = FCharX + 2000
+    leftej /= 2
+    leftej += -1000
+    leftej += ScrnLeft
+    // (If facing LEFT, X-coord is leftmost pixel of LEFTMOST byte
+    // of image; if facing RIGHT, leftmost pixel of RIGHTMOST byte.)
+    tmp0 = FCharFace == 0
+    tmp0 ? leftej -= imwidth
+    rightej = leftej + imwidth
+    topej = FCharY - imheight
+    topej += 1
+    tmp0 = topej < 0
+    tmp0 ? topej = 0
+    getblocky.y = topej
+    GETBLOCKY()
+    // if o.s., call it -1
+    tmp0 = getblocky.block == 3
+    tmp0 ? getblocky.block = -1
+    topblock = getblocky.block
+    // if o.s., call it 3
+    getblocky.y = FCharY
+    GETBLOCKY()
+    bottomblock = getblocky.block
+    // leftmost affected block
+    getblockx.x = leftej
+    GETBLOCKX()
+    leftblock = getblockx.block
+    // rightmost affected block
+    getblockx.x = rightej
+    GETBLOCKX()
+    rightblock = getblockx.block
+    // get leading edge (for collision detection); thin: 3 pixels thinner on both sides
+    getedges.t = 0
+    Fthin ? getedges.t = thinner
+    CDLeftEj = leftej + getedges.t
+    CDRightEj = rightej - getedges.t
+    :
+end
+
+//===============================
+//
+//  Q U I C K   F L O O R
+//
+//  Mark for redraw whatever floorpieces character might be
+//  impinging on
+//
+//  In: CharData; GETEDGES results
+//
+//===============================
+QUICKFLOOR()
+    tmp0 = CharPosn >= 135
+    tmp1 = CharPosn < 149
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? : QUICKFLOOR.climbup()
+    tmp0 = CharAction == 1
+    tmp0 ? : QUICKFLOOR.ground()
+    tmp0 = CharAction == 2
+    tmp1 = CharAction == 3
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = CharAction == 4
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = CharAction == 6
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : QUICKFLOOR.fall()
+    :
+end
+
+QUICKFLOOR.ground()
+    tmp0 = CharPosn < 78
+    tmp0 ? :
+    tmp0 = CharPosn < 80
+    tmp0 ? : QUICKFLOOR.fall()
+    :
+end
+
+QUICKFLOOR.fall()
+    quickfloor.half = 0
+    : QUICKFLOOR.cont1()
+end
+
+QUICKFLOOR.climbup()
+    quickfloor.half = 1
+    : QUICKFLOOR.cont1()
+end
+
+// Mark floorbuf/halfbuf for up to 6 affected blocks
+// Start with rightblock, work left to leftblock
+QUICKFLOOR.cont1()
+    tempblockx = rightblock
+    : QUICKFLOOR.loop()
+end
+
+QUICKFLOOR.loop()
+    markul()
+    tmp0 = tempblockx == leftblock
+    tmp0 ? :
+    tempblockx -= 1
+    tmp0 = tempblockx >= 0
+    tmp0 ? : QUICKFLOOR.loop()
+    :
+end
+
+// mark upper & lower blocks for this blockx
+markul()
+    tempblocky = bottomblock
+    // lower block
+    INDEXBLOCK()
+    marksm()
+    tmp0 = topblock == bottomblock
+    tmp0 ? :
+    tempblocky = topblock
+    // upper block
+    INDEXBLOCK()
+    : marksm()
+end
+
+// PORT: the original's self-modified jsr to markfloor or markhalf
+marksm()
+    mark.value = 2
+    quickfloor.half ? : MARKHALF()
+    : MARKFLOOR()
+end
+
+//-------------------------------
+//
+//  Q U I C K  F G
+//
+//  Mark for redraw any f.g. elements char (or his sword)
+//  might be impinging on
+//
+//  In: Char data; left/right/top/bottomblock
+//
+//-------------------------------
+QUICKFG()
+    // Quick fix to cover sword
+    CharSword ? QUICKFG.sword()
+    tempblocky = bottomblock
+    : QUICKFG.outloop()
+end
+
+QUICKFG.sword()
+    CharFace ? leftblock -= 1
+    tmp0 = CharFace == 0
+    tmp0 ? rightblock += 1
+    :
+end
+
+QUICKFG.outloop()
+    tempblockx = rightblock
+    : QUICKFG.loop()
+end
+
+QUICKFG.loop()
+    INDEXBLOCK()
+    mark.value = 3
+    MARKFRED()
+    tmp0 = tempblockx == leftblock
+    tmp0 ? : QUICKFG.end()
+    tempblockx -= 1
+    tmp0 = tempblockx >= 0
+    tmp0 ? : QUICKFG.loop()
+    : QUICKFG.end()
+end
+
+QUICKFG.end()
+    tmp0 = tempblocky == topblock
+    tmp0 ? :
+    tempblocky -= 1
+    tmp0 = tempblocky >= 0
+    tmp0 ? : QUICKFG.outloop()
+    :
+end
+
+//-------------------------------
+//
+//  C R O P   C H A R A C T E R
+//
+//  In: FChar data as set by "setframe"
+//      leftej,rightej, etc. as set by "getedges"
+//
+//  Out: FCharCL/CR/CU/CD
+//
+//-------------------------------
+CROPCHAR()
+    // If char is climbing stairs, mask door
+    tmp0 = CharPosn >= 224
+    tmp1 = CharPosn < 229
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? : CROPCHAR.stairs()
+    // If char is under solid (a&b) floor, crop top
+    rdblock.x = leftblock
+    rdblock.y = topblock
+    rdblock.scrn = CharScrn
+    RDBLOCK()
+    tmp0 = rdblock.id == solidblock
+    tmp0 ? : CROPCHAR.l1()
+    cmpspace.id = rdblock.id
+    CMPSPACE()
+    cmpspace.space ? : CROPCHAR.not()
+    : CROPCHAR.l1()
+end
+
+CROPCHAR.stairs()
+    // set by drawexitb
+    frameadv.t = doortop + 2
+    tmp0 = frameadv.t >= FCharY
+    // temp! (PORT: the original showed a debug page)
+    tmp0 ? :
+    FCharCU = frameadv.t
+    :
+end
+
+// Special case (more lenient): if char is jumping up to touch ceiling
+CROPCHAR.l1()
+    tmp0 = CharAction != 0
+    tmp0 ? : CROPCHAR.l10()
+    tmp0 = CharPosn == 79
+    tmp0 ? : CROPCHAR.l2()
+    tmp0 = CharPosn == 81
+    tmp0 ? : CROPCHAR.l2()
+    : CROPCHAR.l10()
+end
+
+// Otherwise, both left & right topblocks must be solid
+CROPCHAR.l10()
+    rdblock.x = rightblock
+    rdblock.y = topblock
+    rdblock.scrn = CharScrn
+    RDBLOCK()
+    tmp0 = rdblock.id == solidblock
+    tmp0 ? : CROPCHAR.l2()
+    cmpspace.id = rdblock.id
+    CMPSPACE()
+    cmpspace.space ? : CROPCHAR.not()
+    : CROPCHAR.l2()
+end
+
+CROPCHAR.l2()
+    cropchar.x = CharBlockY + 1
+    tmp0 = cropchar.x == 1
+    tmp0 ? : CROPCHAR.ok()
+    tmp0 = BlockTop[cropchar.x]:i >= FCharY
+    tmp0 ? : CROPCHAR.not()
+    frameadv.t = BlockTop[cropchar.x]:i - floorheight
+    tmp0 = frameadv.t >= topej
+    tmp0 ? : CROPCHAR.not()
+    : CROPCHAR.ok()
+end
+
+CROPCHAR.ok()
+    FCharCU = BlockTop[cropchar.x]:i
+    topej = FCharCU
+    : CROPCHAR.not()
+end
+
+// If char is standing left of a panel, crop R
+// Char is considered "left" if CDLeftEj falls within panel block
+CROPCHAR.not()
+    getblockx.x = CDLeftEj
+    GETBLOCKX()
+    blockx = getblockx.block
+    rdblock.x = blockx
+    rdblock.y = CharBlockY
+    rdblock.scrn = CharScrn
+    RDBLOCK()
+    tmp0 = rdblock.id == panelwof
+    tmp1 = rdblock.id == panelwif
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : CROPCHAR.r()
+    : CROPCHAR.nor()
+end
+
+// Char's foot is within panel block
+// Special case: If character is hanging R, we don't need to check his head
+CROPCHAR.r()
+    CharFace ? : CROPCHAR.cont()
+    tmp0 = CharAction == 2
+    // yes--hanging R
+    tmp0 ? : CROPCHAR.r2()
+    : CROPCHAR.cont()
+end
+
+// Check block to right of char's head
+CROPCHAR.cont()
+    rdblock.x = blockx
+    rdblock.y = topblock
+    rdblock.scrn = CharScrn
+    RDBLOCK()
+    tmp0 = rdblock.id == solidblock
+    tmp1 = rdblock.id == panelwof
+    tmp0:m2 ^*= tmp1:m2
+    tmp1 = rdblock.id == panelwif
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? : CROPCHAR.r2()
+    : CROPCHAR.nor()
+end
+
+// Also a panel -- make a wall
+CROPCHAR.r2()
+    FCharCR = tempblockx * 4
+    FCharCR += 4
+    :
+end
+
+// Is char standing to L of solid block?
+// (i.e. does CDRightEj fall within block?)
+CROPCHAR.nor()
+    getblockx.x = CDRightEj
+    GETBLOCKX()
+    blockx = getblockx.block
+    rdblock.x = blockx
+    rdblock.y = CharBlockY
+    rdblock.scrn = CharScrn
+    RDBLOCK()
+    tmp0 = rdblock.id != solidblock
+    tmp0 ? :
+    // Foot is under block--what about head?
+    rdblock.x = blockx
+    rdblock.y = topblock
+    rdblock.scrn = CharScrn
+    RDBLOCK()
+    tmp0 = rdblock.id != solidblock
+    tmp0 ? :
+    // Also a panel -- make a wall
+    tmp0 = tempscrn != CharScrn
+    tmp0 ? :
+    FCharCR = tempblockx * 4
+    :
+end
+
+//-------------------------------
+//
+//  Z E R O   C R O P
+//
+//-------------------------------
+zerocrop()
+    FCharCU = 0
+    FCharCL = 0
+    FCharCR = 40
+    FCharCD = 192
+    :
+end
+
+//===============================
+//
+//  C O M P A R E   S P A C E
+//
+//  Is it a space (can you pass thru)?
+//  NOTE: Solid block is considered a space (it has no floor)
+//
+//  In: cmpspace.id = objid
+//  Out: cmpspace.space
+//
+//===============================
+CMPSPACE()
+    cmpspace.space = cmpspace.id == space
+    tmp1 = cmpspace.id == pillartop
+    cmpspace.space ^*= tmp1
+    tmp1 = cmpspace.id == panelwof
+    cmpspace.space ^*= tmp1
+    tmp1 = cmpspace.id == solidblock
+    cmpspace.space ^*= tmp1
+    tmp1 = cmpspace.id >= archtop1
+    cmpspace.space ^*= tmp1
+    :
+end
+
+//===============================
+//
+//  C O M P A R E   B A R R I E R
+//
+//  Is it a barrier?
+//  In: cmpbarr.id = objid
+//  Out: cmpbarr.code = 0 if clear, else barrier code #
+//
+//===============================
+CMPBARR()
+    cmpbarr.code = 0
+    // panel/gate
+    tmp0 = cmpbarr.id == panelwif
+    tmp0 ? cmpbarr.code = 1
+    tmp0 = cmpbarr.id == panelwof
+    tmp0 ? cmpbarr.code = 1
+    tmp0 = cmpbarr.id == gate
+    tmp0 ? cmpbarr.code = 1
+    // mirror/slicer
+    tmp0 = cmpbarr.id == mirror
+    tmp0 ? cmpbarr.code = 3
+    tmp0 = cmpbarr.id == slicer
+    tmp0 ? cmpbarr.code = 3
+    // block
+    tmp0 = cmpbarr.id == solidblock
+    tmp0 ? cmpbarr.code = 4
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1583,16 +1332,17 @@ CMPWALL
 :yes lda #0
  rts
 
-*-------------------------------
-*
-*  Add kid/reflection/shadowman/guard to object table
-*
-*  In: FChar data
-*
-*-------------------------------
-ADDKIDOBJ
- lda #TypeKid
- jmp addcharobj
+*/
+//===============================
+//
+//  Add characters to object table
+//
+//===============================
+ADDKIDOBJ()
+    addcharobj.type = TypeKid
+    : ADDCHAROBJ()
+end
+/*
 
 *-------------------------------
 ADDREFLOBJ
@@ -1619,188 +1369,168 @@ ADDSWORDOBJ
  lda #TypeSword
  jmp addcharobj
 
-*-------------------------------
-*
-*  G E T   S E Q
-*
-*  Get next byte from seqtable & advance CharSeq
-*  (2-byte pointer to sequence table)
-*
-*-------------------------------
-GETSEQ
- ldy #0
- lda (CharSeq),y
- pha
+*/
+//-------------------------------
+//
+//  G E T   S E Q
+//
+//  Out: getseq.v = next element of the sequence table; CharSeq advanced
+//
+//-------------------------------
+GETSEQ()
+    getseq.v = seqtab[CharSeq]:i
+    CharSeq += 1
+    :
+end
 
- inc CharSeq
- bne :done
- inc CharSeq+1
+//-------------------------------
+//
+//  G E T   F R A M E   I N F O
+//
+//  Get frame info for char (based on CharPosn)
+//
+//-------------------------------
+GETFRAMEINFO()
+    getframe.n = CharPosn
+    // set framepoint
+    GETFRAME()
+    // if appropriate
+    usealtsets()
+    Fimage = FRAMESET[framepoint]:i
+    Ftable = FRAMESET[framepoint + 1]:i
+    Fsword = FRAMESET[framepoint + 2]:i
+    Fdx = FRAMESET[framepoint + 3]:i
+    Fdy = FRAMESET[framepoint + 4]:i
+    Ffoot = FRAMESET[framepoint + 5]:i
+    frameflags = framepoint / 2
+    Fodd = FRAMESET[frameflags]:m2
+    Fcheck = FRAMESET[frameflags + 1]:m2
+    Fthin = FRAMESET[frameflags + 2]:m2
+    :
+end
 
-:done pla
- rts
+//-------------------------------
+//
+// Use alternate character image sets
+// (if appropriate)
+//
+// In: Char data; framepoint
+// Out: framepoint
+//
+//-------------------------------
+usealtsets()
+    // kid uses main set, enemy uses alt set 1
+    tmp0 = CharID == 0
+    tmp0 ? :
+    // mouse uses main set
+    tmp0 = CharID == 24
+    tmp0 ? :
+    // princess & vizier use alt set 2
+    tmp0 = CharID >= 5
+    tmp0 ? : usealtsets.alt2()
+    getframe.n = CharPosn
+    tmp0 = CharID >= 2
+    tmp0 ? usealtsets.falling()
+    // frames 150-189: use altset
+    tmp0 = getframe.n < 150
+    tmp0 ? :
+    tmp0 = getframe.n >= 190
+    tmp0 ? :
+    getframe.n -= 149
+    : getaltframe1()
+end
 
-*-------------------------------
-*
-*  G E T   F R A M E   I N F O
-*
-*  Get frame info for char (based on CharPosn)
-*
-*-------------------------------
-GETFRAMEINFO
- lda CharPosn
- jsr GETFRAME ;set framepoint
+// frames 102-106 (falling): substitute 172-176 altset
+usealtsets.falling()
+    tmp0 = getframe.n < 102
+    tmp0 ? :
+    tmp0 = getframe.n >= 107
+    tmp0 ? :
+    getframe.n += 70
+    :
+end
 
- jsr usealtsets ;if appropriate
+usealtsets.alt2()
+    getframe.n = CharPosn
+    : getaltframe2()
+end
 
- ldy #0
- lda (framepoint),y
- sta Fimage
+//===============================
+//
+//  M A R K
+//
+//  In: mark.value (usually 2)
+//      Results of INDEXBLOCK: indexblock.y, indexblock.os
+//
+//===============================
+// top line from scrn above?
+mark.os()
+    tmp0 = indexblock.y >= 10
+    tmp0 ? :
+    topbuf[indexblock.y]:i = mark.value
+    :
+end
 
- iny
- lda (framepoint),y
- sta Fsword
+MARKRED()
+    indexblock.os ? : mark.os()
+    redbuf[indexblock.y]:i = mark.value
+    :
+end
 
- iny
- lda (framepoint),y
- sta Fdx
+MARKFRED()
+    indexblock.os ? :
+    fredbuf[indexblock.y]:i = mark.value
+    :
+end
 
- iny
- lda (framepoint),y
- sta Fdy
+MARKWIPE()
+    indexblock.os ? :
+    // if wipebuf is already marked, use larger of 2 whitebuf values
+    tmp0 = wipebuf[indexblock.y]:i == 0
+    tmp1 = height > whitebuf[indexblock.y]:i
+    tmp0:m2 ^*= tmp1:m2
+    tmp0 ? whitebuf[indexblock.y]:i = height
+    wipebuf[indexblock.y]:i = mark.value
+    :
+end
 
- iny
- lda (framepoint),y
- sta Fcheck
+MARKMOVE()
+    indexblock.os ? : mark.os()
+    movebuf[indexblock.y]:i = mark.value
+    :
+end
 
-]rts rts
+MARKFLOOR()
+    indexblock.os ? : mark.os()
+    floorbuf[indexblock.y]:i = mark.value
+    :
+end
 
-*-------------------------------
-*
-* Use alternate character image sets
-* (if appropriate)
-*
-* In: Char data; framepoint
-* Out: framepoint
-*
-*-------------------------------
-usealtsets
- ldx CharID
- beq ]rts ;kid uses main set, enemy uses alt set 1
- cpx #24
- beq ]rts ;mouse uses main set
- cpx #5
- bcs :usealt2 ;princess & vizier use alt set 2
+MARKHALF()
+    indexblock.os ? : mark.os()
+    halfbuf[indexblock.y]:i = mark.value
+    :
+end
 
- lda CharPosn
- cpx #2
- bcc :1
- cmp #102
- bcc ]rts
- cmp #107
- bcs :1
- ;frames 102-106 (falling): substitute 172-176 altset
- clc
- adc #70
-
-:1 cmp #150
- bcc ]rts
- cmp #190
- bcs ]rts
-;frames 150-189: use altset
- sec
- sbc #149
- jmp getaltframe1
-
-:usealt2
- lda CharPosn
- jmp getaltframe2
-
-*===============================
-*
-*  M A R K
-*
-*  In: A = mark value (usually 2)
-*      Results of INDEXBLOCK:
-*      Y = block #; carry set or clear
-*
-*  Out: Preserve A, Y, carry
-*
-*-------------------------------
-]os cpy #10 ;top line from scrn above?
- bcs ]rts ;no
- sta topbuf,y
- sec ;preserve cs
-]rts rts
-
-MARKRED
- bcs ]os
- sta redbuf,y
- rts
-
-MARKFRED
- bcs ]rts
- sta fredbuf,y
- rts
-
-MARKWIPE
- bcs ]rts
- pha
- lda wipebuf,y
- beq :2
- lda height
- cmp whitebuf,y ;if wipebuf is already marked,
- bcc :1 ;use larger of 2 whitebuf values
-:2 lda height
- sta whitebuf,y
-:1 pla
- sta wipebuf,y
- clc ;return with cc
- rts
-
-MARKMOVE
- bcs ]os
- sta movebuf,y
- rts
-
-MARKFLOOR
- bcs ]os
- sta floorbuf,y
- rts
-
-MARKHALF
- bcs ]os
- sta halfbuf,y
- rts
-
-*-------------------------------
-*
-*  Z E R O   R E D
-*
-*  zero redraw buffers
-*
-*-------------------------------
-ZERORED
- lda #0
-
- ldy #29
-
-:loop sta redbuf,y
- sta fredbuf,y
- sta floorbuf,y
- sta wipebuf,y
- sta movebuf,y
- sta objbuf,y
- sta halfbuf,y
-
- dey
- bpl :loop
-
- ldy #9
-:dloop sta topbuf,y
- dey
- bpl :dloop
-
- rts
+//-------------------------------
+//
+//  Z E R O   R E D
+//
+//  zero redraw buffers
+//
+//-------------------------------
+ZERORED()
+    block(30, 0, 1, copy, redbuf[]:i, 0)
+    block(30, 0, 1, copy, fredbuf[]:i, 0)
+    block(30, 0, 1, copy, floorbuf[]:i, 0)
+    block(30, 0, 1, copy, wipebuf[]:i, 0)
+    block(30, 0, 1, copy, movebuf[]:i, 0)
+    block(30, 0, 1, copy, objbuf[]:i, 0)
+    block(30, 0, 1, copy, halfbuf[]:i, 0)
+    block(10, 0, 1, copy, topbuf[]:i, 0)
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1916,102 +1646,66 @@ sub sta tempblockx
 *-------------------------------
 numvars = 16
 
-LOADKID
- ldx #numvars-1
+*/
+//-------------------------------
+//
+//  Load and save character data (all of it, every type)
+//
+//-------------------------------
+LOADKID()
+    block(16, copy, Char[]:i, Kid[]:i)
+    block(16, copy, Char[]:m2, Kid[]:m2)
+    :
+end
 
-:loop lda Kid,x
- sta Char,x
+SAVEKID()
+    block(16, copy, Kid[]:i, Char[]:i)
+    block(16, copy, Kid[]:m2, Char[]:m2)
+    :
+end
 
- dex
- bpl :loop
-]rts rts
+LOADSHAD()
+    block(16, copy, Char[]:i, Shad[]:i)
+    block(16, copy, Char[]:m2, Shad[]:m2)
+    :
+end
 
-SAVEKID
- ldx #numvars-1
+SAVESHAD()
+    block(16, copy, Shad[]:i, Char[]:i)
+    block(16, copy, Shad[]:m2, Char[]:m2)
+    :
+end
 
-:loop lda Char,x
- sta Kid,x
+//  Load kid w/ opponent
+LOADKIDWOP()
+    LOADKID()
+    block(16, copy, Op[]:i, Shad[]:i)
+    block(16, copy, Op[]:m2, Shad[]:m2)
+    :
+end
 
- dex
- bpl :loop
-]rts rts
+SAVEKIDWOP()
+    SAVEKID()
+    block(16, copy, Shad[]:i, Op[]:i)
+    block(16, copy, Shad[]:m2, Op[]:m2)
+    :
+end
 
-LOADSHAD
- ldx #numvars-1
+// Load shadowman w/ opponent
+LOADSHADWOP()
+    LOADSHAD()
+    block(16, copy, Op[]:i, Kid[]:i)
+    block(16, copy, Op[]:m2, Kid[]:m2)
+    :
+end
 
-:loop lda Shad,x
- sta Char,x
-
- dex
- bpl :loop
-]rts rts
-
-
-SAVESHAD
- ldx #numvars-1
-
-:loop lda Char,x
- sta Shad,x
-
- dex
- bpl :loop
- rts
-
-*  Load kid w/ opponent
-
-LOADKIDWOP
- ldx #numvars-1
-
-:loop lda Kid,x
- sta Char,x
-
- lda Shad,x
- sta Op,x
-
- dex
- bpl :loop
- rts
-
-SAVEKIDWOP
- ldx #numvars-1
-
-:loop lda Char,x
- sta Kid,x
-
- lda Op,x
- sta Shad,x
-
- dex
- bpl :loop
- rts
-
-* Load shadowman w/ opponent
-
-LOADSHADWOP
- ldx #numvars-1
-
-:loop lda Shad,x
- sta Char,x
-
- lda Kid,x
- sta Op,x
-
- dex
- bpl :loop
- rts
-
-SAVESHADWOP
- ldx #numvars-1
-
-:loop lda Char,x
- sta Shad,x
-
- lda Op,x
- sta Kid,x
-
- dex
- bpl :loop
- rts
+SAVESHADWOP()
+    SAVESHAD()
+    block(16, copy, Kid[]:i, Op[]:i)
+    block(16, copy, Kid[]:m2, Op[]:m2)
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -2102,21 +1796,16 @@ GETOPDIST
 :done txa ;return value in A
 ]rts rts
 
-*-------------------------------
-*
-*  Adjust CharY for uneven floor
-*
-*-------------------------------
-UNEVENFLOOR
- jsr getunderft
- cmp #dpressplate
- bne ]rts
- inc CharY
-]rts rts
-
-*-------------------------------
- lst
- ds 1
- usr $a9,19,$200,*-org
- lst off
 */
+//-------------------------------
+//
+//  Adjust CharY for uneven floor
+//
+//-------------------------------
+UNEVENFLOOR()
+    GETUNDERFT()
+    tmp0 = rdblock.id != dpressplate
+    tmp0 ? :
+    CharY += 1
+    :
+end

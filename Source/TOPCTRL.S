@@ -1,16 +1,12 @@
 // topctrl
 
-//-------------------------------
-//
-//  PORT: temporary entry point until the game's start is ported:
-//  shows level 1, the arrow keys move between screens
-//
-//-------------------------------
-main.state[1:i 4:m]
-end
-main.next := main.state[0]:i
-main.held := &main.state[]:m2           // arrow keys in the last frame
+initmaxstr := 3
 
+//-------------------------------
+//
+//  PORT: entry point: devices and resources (the original's boot and disk loading), then RESTART at level 1
+//
+//-------------------------------
 main()
     env.video(12, 280, 192, 4, 3)
     bind(screen, $r:/dev/screen)
@@ -26,41 +22,22 @@ main()
     bind(levels.gdstart, $r:levels/gdstart)
     bind(bgtable.dun, $r:images/bg/dun)
     bind(bgtable.pal, $r:images/bg/pal)
+    bind(chtab1, $r:images/ch/1)
+    bind(chtab2, $r:images/ch/2)
+    bind(chtab3, $r:images/ch/3)
+    bind(chtab4.gd, $r:images/ch/4.gd)
+    bind(chtab4.fat, $r:images/ch/4.fat)
+    bind(chtab4.skel, $r:images/ch/4.skel)
+    bind(chtab4.viz, $r:images/ch/4.viz)
+    bind(chtab4.shad, $r:images/ch/4.shad)
+    bind(chtab5, $r:images/ch/5)
+    bind(chtab6.a, $r:images/ch/6.a)
+    bind(chtab6.b, $r:images/ch/6.b)
+    bind(chtab7, $r:images/ch/7)
+    origstrength = initmaxstr
     level = 1
-    LOADLEVELX()
-    VisScrn = KidStartScrn
-    : main.cut()
-end
-
-main.cut()
-    SCRNUM = VisScrn
-    GETSCRNS()
-    ZEROLSTS()
-    SURE()
-    DRAWALL()
-    : main.loop()
-end
-
-main.loop()
-    env.update()
-    // Right, left, down, up, once per press
-    main.next = 0
-    tmp0 = kbd[79]:m2 > main.held[0]
-    tmp0 ? main.next = scrnRight
-    tmp0 = kbd[80]:m2 > main.held[1]
-    tmp0 ? main.next = scrnLeft
-    tmp0 = kbd[81]:m2 > main.held[2]
-    tmp0 ? main.next = scrnBelow
-    tmp0 = kbd[82]:m2 > main.held[3]
-    tmp0 ? main.next = scrnAbove
-    main.held[0] = kbd[79]:m2
-    main.held[1] = kbd[80]:m2
-    main.held[2] = kbd[81]:m2
-    main.held[3] = kbd[82]:m2
-    tmp0 = main.next == 0
-    tmp0 ? : main.loop()
-    VisScrn = main.next
-    : main.cut()
+    NextLevel = 1
+    : RESTART()
 end
 /*
 org = $2000
@@ -312,157 +289,69 @@ initgame
  sta SPEED
  rts
 
-*-------------------------------
-*
-*  Restart current level
-*
-*-------------------------------
-RESTART
- sta ALTZPon
- sta $c010 ;clr kbd strobe
+*/
+//-------------------------------
+//
+//  R E S T A R T
+//
+//  Restart current level
+//
+//-------------------------------
+RESTART()
+    // load blueprint & image sets
+    LOADLEVELX()
+    // TODO setinitials, initialguards (set initial states as specified in blueprint)
+    // Zero a lot of vars & tables
+    VisScrn = 0
+    exitopen = 0
+    lightning = 0
+    mergetimer = 0
+    numtrans = 0
+    nummob = 0
+    EnemyAlert = 0
+    createshad = 0
+    stunned = 0
+    heroic = 0
+    ChgKidStr = 0
+    // no opponent
+    OppStrength = 0
+    msgtimer = 0
+    // TODO zerosound, initCDbuf, initinput
+    ZEROPEELS()
+    gotsword = 1
+    cutorder = -1
+    // default opponent is guard
+    ShadID = 2
+    ShadNone = 1
+    STARTKID()
+    // Start Level 1 w/o sword
+    tmp0 = level == 1
+    tmp0 ? gotsword = 0
+    // TODO level message, entrance slams shut
+    // Generate & display first frame
+    FirstFrame()
+    : MainLoop()
+end
 
- do EditorDisk
- jsr reloadblue
- else
-
- lda #" "
- jsr lrcls
- jsr vblank
- lda PAGE2off
- lda TEXTon
-
- ldx level
- jsr LoadLevelX ;load blueprint & image sets from disk
- fin
-
- jsr setinitials ;Set initial states as specified in blueprint
-
- jsr initialguards ;& guards
-
-* Zero a lot of vars & tables
-
- lda #0
- sta SINGSTEP
- sta vibes
- sta AMtimer
- sta VisScrn
- sta exitopen
- sta lightning
- sta mergetimer
- sta numtrans
- sta nummob
- sta EnemyAlert
- sta createshad
- sta stunned
- sta heroic
- sta ChgKidStr
- sta OppStrength ;no opponent
- sta msgtimer
- sta PreRecPtr
- sta PlayCount
-
- ldx SongCue
- cpx #s_Danger
- beq :1st
- sta SongCue
-:1st
-
- jsr zerosound
-
- jsr zeropeels
-
- jsr initCDbuf ;initialize collision detection buffers
-
- jsr initinput
-
- lda #1
- sta gotsword
-
- lda #-1
- sta cutorder
-
- lda #2
- sta ShadID ;default opponent is guard
- lda #86 ;PORT: 86 = no character (exists m2)
- sta ShadFace
-
- jsr startkid
-
- do EditorDisk
- else
-
- lda level
- cmp #1
- bne :gotswd
- lda #0
- sta gotsword ;Start Level 1 w/o sword
-:gotswd
- fin
-
- lda level
- beq :nomsg
- cmp #14
- beq :nomsg ;don't announce level 0 or 14
- cmp #13
- bne :1
- lda skipmessage
- beq :1
- lda #0
- sta skipmessage
- beq :nomsg ;skip level 13 message 1st time
-:1 lda #LevelMsg
- sta message
- lda #leveltimer
- sta msgtimer
-:nomsg
-
- jsr entrance ;entrance slams shut
-
- jsr FirstFrame ;Generate & display first frame
-
- jmp MainLoop
-
-*-------------------------------
-*
-*  Main loop
-*
-*-------------------------------
-MainLoop
- jsr rnd
-
- lda #0
- sta ChgKidStr
- sta ChgOppStr
-
- jsr strobe ;Strobe kbd & jstk
-
- jsr demokeys
- bpl :4
- lda #1
- jmp START ;During demo, press any key to play
-:4
- jsr misctimers
-
- jsr NextFrame ;Determine what next frame should look like
-
- jsr flashon
-
- jsr FrameAdv ;Draw next frame & show it
-
- jsr playback ;Play sounds
- jsr zerosound ;& zero sound table
-
- jsr flashoff
-
- jsr songcues ;Play music
-
- lda NextLevel
- cmp level
- beq MainLoop ;Continue until we change levels
-
- jsr yellowcheck ;copy protect!
-
- jmp LoadNextLevel
+//-------------------------------
+//
+//  Main loop
+//
+//-------------------------------
+MainLoop()
+    // TODO rnd, strobe, demokeys, misctimers
+    ChgKidStr = 0
+    ChgOppStr = 0
+    // Determine what next frame should look like
+    NextFrame()
+    // Draw next frame & show it
+    FrameAdv()
+    env.update()
+    FrameCount += 1
+    // TODO playback, zerosound, songcues; continue until we change levels (LoadNextLevel)
+    : MainLoop()
+end
+/*
 
 *-------------------------------
 *
@@ -555,205 +444,87 @@ LoadNext1
 :cut8 lda #8
  bne ]pcut
 
-*-------------------------------
-*
-*  N E X T   F R A M E
-*
-*  Determine what next frame should look like
-*
-*  In: All data reflects last (currently displayed) frame.
-*
-*-------------------------------
-NextFrame
- jsr animmobs ;Update mobile objects (MOBs)
+*/
+//-------------------------------
+//
+//  N E X T   F R A M E
+//
+//  Determine what next frame should look like
+//
+//  In: All data reflects last (currently displayed) frame.
+//
+//-------------------------------
+NextFrame()
+    // TODO animmobs, animtrans, bonesrise, checkalert
+    // Update kid
+    DoKid()
+    // TODO DoShad, checkstrike, checkstab, addsfx, chgmeters
+    // Has kid moved offscreen? If so, prepare to cut to new screen
+    // TODO cutcheck (AUTO)
+    PrepCut()
+    // TODO cutguard, level 0/6/12 specials, keeptime, showtime, time's up
+    :
+end
 
- jsr animtrans ;Update transitional objects (TROBs)
+//-------------------------------
+//
+//  F R A M E   A D V A N C E
+//
+//  Draw new frame & show it
+//
+//-------------------------------
+FrameAdv()
+    // set by PrepCut
+    tmp0 = cutplan != 0
+    tmp0 ? : DoCleanCut()
+    // Update current screen... (PORT: no page flip)
+    : DoFast()
+end
 
- jsr bonesrise ;Bring skeleton to life?
+//-------------------------------
+//
+//  F I R S T   F R A M E
+//
+//  Generate & display first frame
+//
+//-------------------------------
+FirstFrame()
+    cutscrn = KidScrn
+    PrepCut()
+    : DoCleanCut()
+end
 
- jsr checkalert ;Determine EnemyAlert value
-
- jsr DoKid ;Update kid
-
- jsr DoShad ;Update shadowman (or other opponent)
-
- jsr checkstrike
- jsr checkstab ;Check for sword strikes
-:1
- jsr addsfx ;Add additional sound fx
-
- jsr chgmeters ;Change strength meters
-
- jsr cutcheck ;Has kid moved offscreen?
-  jsr PrepCut ;If so, prepare to cut to new screen
-
- jsr cutguard ;If guard has fallen offscreen, vanish him
-
- do EditorDisk
- rts
- fin
-
-* Level 0 (Demo): When kid exits screen 24, end demo
-
- lda level
- bne :no0
- lda KidScrn
- cmp #24
- bne :cont
- jmp GOATTRACT
-
-* Level 6: When kid falls off screen 1, cut to next level
-
-:no0 do DemoDisk
- else
-
- lda level
- cmp #6
- bne :no6
- lda KidScrn
- cmp #1
- bne :cont
- lda KidY
- cmp #20
- bcs :cont
- lda #-1
- sta KidY
- inc NextLevel
- jmp :cont
-
-* Level 12: When kid exits screen 23, cut to next level
-
-:no6 cmp #12
- bne :cont
- lda KidScrn
- cmp #23
- bne :cont
- inc NextLevel
- lda #1
- sta skipmessage ;but don't announce level #
- jmp LoadNext1 ;or show time
-
- fin
-
-* Continue...
-
-:cont lda level
- cmp #14
- bcs :stopped
- cmp #13
- bcc :ticking
- lda exitopen
- bne :stopped ;Timer stops when you kill Vizier on level 13
-
-:ticking jsr keeptime
-
-:stopped jsr showtime ;if timerequest <> 0
-
- lda level
- cmp #13
- bcs :safe ;You have one chance to finish Level 13
-;after time runs out
- lda MinLeft
- ora SecLeft
- bne :safe
- jmp YouLose ;time's up--you lose
-:safe
-]rts rts
-
-*-------------------------------
-*
-*  F R A M E   A D V A N C E
-*
-*  Draw new frame (on hidden hi-res page) & show it
-*
-*-------------------------------
-FrameAdv
- lda cutplan ;set by PrepCut
- bne :cut
-
- jsr DoFast
- jmp PageFlip ;Update current screen...
-
-:cut jmp DoCleanCut ;or draw new screen from scratch
-
-*-------------------------------
-*
-*  F I R S T   F R A M E
-*
-*  Generate & display first frame
-*
-*-------------------------------
-FirstFrame
- lda KidScrn
- sta cutscrn
-
- jsr PrepCut
-
- jmp DoCleanCut
-
-*-------------------------------
-*
-*  D O   K I D
-*
-*  Update kid
-*
-*-------------------------------
-DoKid
- jsr LoadKidwOp ;Load kid as character (w/opponent)
-
- jsr rereadblocks
-
- jsr unholy ;If shadowman dies, kid dies
-
- jsr ctrlplayer ;Detect & act on commands from player
-
- lda invert
- beq :3
- lda CharLife
- bmi :3
- lda #2
- sta redrawflg
- lda #0
- sta invert
- jmp inverty ;Screen flips back rightside up when you're dead
-:3
- jsr wtlessflash
-
- lda CharScrn
- beq :skip ;Skip all this if kid is on null screen:
-
- jsr animchar ;Get next frame from sequence table
-
- jsr gravity ;Adjust Y-velocity
- jsr addfall ;Add falling velocity
-
- jsr setupchar
- jsr rereadblocks
- jsr getedges
-
- jsr firstguard ;Check for collision w/guard
-
- jsr checkbarr ;Check for collisions w/vertical barriers
-
- jsr collisions ;React to collisions detected above
-
- jsr checkgate ;Knocked to side by closing gate?
-
- jsr  checkfloor ;Is there floor underfoot?  If not, fall
-
- jsr  checkpress ;Is kid stepping on a pressure plate?
-;If so, add pressplate (& whatever it
-;triggers) to trans list.
-
- jsr checkspikes  ;Trigger spikes?
-
- jsr checkimpale ;impaled by spikes?
- jsr checkslice ;sliced by slicer?
-:1
- jsr shakeloose ;shake loose floors
-
-:skip jsr SaveKid ;Save all changes to char data
-]rts rts
+//-------------------------------
+//
+//  D O   K I D
+//
+//  Update kid
+//
+//-------------------------------
+DoKid()
+    // Load kid as character (w/opponent)
+    LOADKIDWOP()
+    rereadblocks()
+    // TODO unholy (If shadowman dies, kid dies)
+    // Detect & act on commands from player
+    ctrlplayer()
+    // TODO invert (screen flips back rightside up when you're dead), wtlessflash
+    // Skip all this if kid is on null screen:
+    tmp0 = CharScrn == 0
+    tmp0 ? : SAVEKID()
+    // Get next frame from sequence table
+    ANIMCHAR()
+    // Adjust Y-velocity, add falling velocity
+    GRAVITY()
+    ADDFALL()
+    SETUPCHAR()
+    rereadblocks()
+    GETEDGES()
+    // TODO firstguard, checkbarr, collisions, checkgate, checkfloor, checkpress, checkspikes, checkimpale, checkslice, shakeloose
+    // Save all changes to char data
+    : SAVEKID()
+end
+/*
 
 *-------------------------------
 *
@@ -803,86 +574,54 @@ DoShad
 
 :os jmp SaveShad
 
-*-------------------------------
-*
-*  Add all visible characters to object table
-*
-*-------------------------------
-addchars
- jsr :reflection
- jsr :shadowman
- jsr :kid
+*/
+//-------------------------------
+//
+//  Add all visible characters to object table
+//
+//-------------------------------
+addchars()
+    // TODO reflection, shadowman
+    addchars.kid()
+    // TODO checkmeters
+    :
+end
 
- jsr checkmeters
+// Draw kid
+addchars.kid()
+    tmp0 = KidScrn == 0
+    tmp0 ? :
+    tmp0 = KidScrn != VisScrn
+    tmp0 ? :
+    // Add kid to obj table
+    setupkid()
+    // TODO setupcomix (impact star), setupsword
+    :
+end
 
-]rts rts
-
-*-------------------------------
-* Draw kid's reflection in mirror
-
-:reflection
- jmp reflection
-
-*-------------------------------
-* Draw shadowman or other opponent
-
-:shadowman
- lda ShadFace
- cmp #86 ;Is there a shadowman? PORT: 86 = no character (exists m2)
- beq ]rts ;no
- lda ShadScrn
- cmp VisScrn ;Is he visible?
- bne ]rts ;no
-
- jsr setupshad ;Add shadowman to object table
-
- lda ChgOppStr
- bpl :s1
- jsr setupcomix ;Add impact star if he's been hurt
-:s1 jmp setupsword ;Add sword
-
-*-------------------------------
-* Draw kid
-
-:kid lda KidScrn
- beq ]rts
- cmp VisScrn
- bne ]rts
-
- jsr setupkid ;Add kid to obj table
-
- lda ChgKidStr
- bpl :s2
- jsr setupcomix ;Add impact star
-:s2 jmp setupsword ;Add sword
-
-*-------------------------------
-*
-*  S E T   U P   K I D
-*
-*  Add kid to object table
-*  Crop edges, index char, mark fredbuf/floorbuf
-*
-*-------------------------------
-setupkid
- jsr LoadKid
- jsr rereadblocks
-
- lda CharPosn
- bne :cont ;Delay loop if CharPosn = 0
- lda #25
- jmp pause
-
-:cont jsr setupchar
- jsr unevenfloor
-
- jsr getedges
- jsr indexchar
- jsr quickfg
- jsr quickfloor
- jsr cropchar
-
- jmp addkidobj ;add kid to obj table
+//-------------------------------
+//
+//  S E T   U P   K I D
+//
+//  Add kid to object table
+//  Crop edges, index char, mark fredbuf/floorbuf
+//
+//-------------------------------
+setupkid()
+    LOADKID()
+    rereadblocks()
+    // TODO delay loop if CharPosn = 0
+    SETUPCHAR()
+    UNEVENFLOOR()
+    GETEDGES()
+    INDEXCHAR()
+    QUICKFG()
+    QUICKFLOOR()
+    CROPCHAR()
+    // add kid to obj table
+    : ADDKIDOBJ()
+end
+/*
 
 *-------------------------------
 *
@@ -923,128 +662,81 @@ setupshad
 
 :1 jmp addguardobj
 
-*-------------------------------
-*
-*  Cut to new screen
-*
-*  DoQuickCut: Show bg before adding characters
-*  DoCleanCut: Show frame only when complete
-*
-*-------------------------------
-UseQuick = 0
+*/
+//-------------------------------
+//
+//  Cut to new screen
+//
+//  DoCleanCut: Show frame only when complete
+//  PORT: one screen: the background is drawn, then the characters, shown at the next env.update
+//
+//-------------------------------
+DoCleanCut()
+    drawbg()
+    // add chars
+    : DoFast()
+end
 
- do UseQuick
+//-------------------------------
+//
+//  D R A W   B G
+//
+//  Clear screen & draw background
+//
+//-------------------------------
+drawbg()
+    cutplan = 0
+    // min # of frames between cuts
+    CUTTIMER = 2
+    // draw b.g. w/o chars
+    DoSure()
+    // TODO markmeters
+    :
+end
 
-DoQuickCut
- jsr fastspeed ;IIGS
+//-------------------------------
+//
+//  D O   S U R E
+//
+//  Clear screen and redraw entire b.g. from scratch
+//
+//-------------------------------
+DoSure()
+    SCRNUM = VisScrn
+    // zero image lists
+    ZEROLSTS()
+    // Assemble image lists
+    SURE()
+    // Zero peel buffers and redraw buffers (for next DoFast call)
+    ZEROPEELS()
+    ZERORED()
+    // Dump contents of image lists to screen
+    : DRAWALL()
+end
 
- lda #0
- sta PAGE
- jsr drawbg ;draw bg on p1
-
- jsr PageFlip
-
- jsr copyscrn ;copy bg to p2
- jsr DoFast ;add chars
-
- jsr PageFlip ;show complete frame
- jmp normspeed
-
- else
-
-DoCleanCut
- jsr fastspeed ;IIGS
-
- lda #$20
- sta PAGE
- jsr drawbg ;draw bg on p2
-
- lda #0
- sta PAGE
- jsr copyscrn ;copy bg to p1
-
- jsr DoFast ;add chars
-
-;jsr vblank2
- jsr PageFlip
- jmp normspeed
-
- fin
-
-*-------------------------------
-*
-*  D R A W   B G
-*
-*  Clear screen & draw background (on hidden hi-res page)
-*  Show black lo-res screen to cover transition
-*
-*-------------------------------
-drawbg
- lda #0
- sta cutplan
-
- lda #2
- sta CUTTIMER ;min # of frames between cuts
-
- lda #" "
- jsr lrclse
- jsr vblank
- lda PAGE2off
- lda TEXTon
-
- jsr DoSure ;draw b.g. w/o chars
-
- jmp markmeters ;mark strength meters
-
-*-------------------------------
-*
-*  D O   S U R E
-*
-*  Clear screen and redraw entire b.g. from scratch
-*
-*-------------------------------
-DoSure
- lda VisScrn
- sta SCRNUM
-
- jsr zerolsts ;zero image lists
-
- jsr sure ;Assemble image lists
-
- jsr zeropeels ;Zero peel buffers
- jsr zerored ;and redraw buffers
-;(for next DoFast call)
-
- jmp drawall ;Dump contents of image lists to screen
-
-*-------------------------------
-*
-*  D O  F A S T
-*
-*  Do a fast screen update
-*  (Redraw objects and as little of b.g. as possible)
-*
-*-------------------------------
-DoFast
- jsr zerolsts ;zero image lists
-
- lda VisScrn
- sta SCRNUM
-
- jsr develpatch
-
- jsr addmobs ;Add MOBS to object list
-
- jsr addchars ;Add characters to object list
-;(incl. strength meters)
-
- jsr fast ;Assemble image lists (including objects
-;from obj list and necessary portions of bg)
-
- jsr dispmsg ;Superimpose message (if any)
-:1
- jmp drawall ;Dump contents of image lists to screen
-]rts rts
+//-------------------------------
+//
+//  D O  F A S T
+//
+//  Do a fast screen update
+//  (Redraw objects and as little of b.g. as possible)
+//
+//-------------------------------
+DoFast()
+    // zero image lists
+    ZEROLSTS()
+    SCRNUM = VisScrn
+    // TODO addmobs (Add MOBS to object list)
+    objCount = 0
+    // Add characters to object list (incl. strength meters)
+    addchars()
+    // Assemble image lists (including objects from obj list and necessary portions of bg)
+    FAST()
+    // TODO dispmsg (Superimpose message)
+    // Dump contents of image lists to screen
+    : DRAWALL()
+end
+/*
 
 *-------------------------------
 *
@@ -1089,43 +781,41 @@ initCDbuf
  sta BlockYlast
 ]rts rts
 
-*-------------------------------
-*
-*  Prepare to cut?
-*
-*  In: VisScrn = current screen
-*      cutscrn = screen we want to be on
-*
-*  If cutscrn <> VisScrn, make necessary preparations
-*  & return cutplan = 1
-*
-*-------------------------------
-PrepCut
- lda cutscrn
- beq ]rts ;never cut to screen 0
- cmp VisScrn
- beq ]rts ;If cutscrn = VisScrn, we don't need to cut
+*/
+//-------------------------------
+//
+//  Prepare to cut to new screen
+//
+//-------------------------------
+PrepCut()
+    // never cut to screen 0
+    tmp0 = cutscrn == 0
+    tmp0 ? :
+    // If cutscrn = VisScrn, we don't need to cut
+    tmp0 = cutscrn == VisScrn
+    tmp0 ? :
+    VisScrn = cutscrn
+    // TODO Level 14, screen 5 is princess's room--you win! (YouWin)
+    cutplan = 1
+    // Get neighboring screen #s
+    GETSCRNS()
+    LOADKID()
+    // TODO addslicers, addtorches, crumble (Activate slicers, torches, etc.), addguard
+    :
+end
 
- lda cutscrn
- sta VisScrn
- cmp #5
- bne :1
- lda level
- cmp #14
- bne :1
- jmp YouWin ;Level 14, screen 5 is princess's room--you win!
-
-:1 lda #1
- sta cutplan
-
- jsr getscrns ;Get neighboring screen #s
-
- jsr LoadKid
- jsr addslicers
- jsr addtorches
- jsr crumble ;Activate slicers, torches, etc.
-
- jmp addguard ;Add guard (if any)
+//-------------------------------
+//
+//  Control player
+//
+//  In/out: Char vars
+//
+//-------------------------------
+ctrlplayer()
+    // TODO PlayerCtrl (CTRL)
+    :
+end
+/*
 
 *-------------------------------
 *

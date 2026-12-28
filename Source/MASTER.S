@@ -484,6 +484,24 @@ LOADLEVEL()
     BGTABLE = bgtable.dun
     tmp0 = BGset1 == 1
     tmp0 ? BGTABLE = bgtable.pal
+    // char sets: enemy set 4 by CHset (0, 2 guard, 1 skeleton, 3 fat guard, 4 shadowman, 5 vizier), set 6 by level
+    chtables[0]:s = chtab1
+    chtables[1]:s = chtab2
+    chtables[2]:s = chtab3
+    chtables[3]:s = chtab4.gd
+    tmp0 = CHset == 1
+    tmp0 ? chtables[3]:s = chtab4.skel
+    tmp0 = CHset == 3
+    tmp0 ? chtables[3]:s = chtab4.fat
+    tmp0 = CHset == 4
+    tmp0 ? chtables[3]:s = chtab4.shad
+    tmp0 = CHset == 5
+    tmp0 ? chtables[3]:s = chtab4.viz
+    chtables[4]:s = chtab5
+    chtables[5]:s = chtab6.a
+    tmp0 = level >= 3
+    tmp0 ? chtables[5]:s = chtab6.b
+    chtables[6]:s = chtab7
     :
 end
 /*

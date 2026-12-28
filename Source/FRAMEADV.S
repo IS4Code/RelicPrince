@@ -6,8 +6,15 @@ initsettings[]
     188 0                               // gmaxval, gminval
 end
 
-frameadv.locals[24:i 6:m]
+frameadv.locals[29:i 9:m]
 end
+drawobjx.x := frameadv.locals[24]:i
+metbufs.y := frameadv.locals[25]:i
+height := frameadv.locals[26]:i         // wipe height (the original's IMAGE)
+width := frameadv.locals[27]:i
+compare.behind := frameadv.locals[6]:m2
+metbufs.marked := frameadv.locals[7]:m2
+addtomid := frameadv.locals[8]:m2       // add goes to the mid list (the original's self-modified jump)
 index := frameadv.locals[0]:i
 rowno := frameadv.locals[1]:i           // 0 = top row, 2 = bottom row
 colno := frameadv.locals[2]:i           // 0 = leftmost column, 9 = rightmost
@@ -148,159 +155,114 @@ SURE.dloop()
     scrnBelow = SURE.save[0]:i
     :
 end
-/*
-FAST
- jsr getprev
+//-------------------------------
+//
+//  Fast screen redraw
+//
+//  Same general structure as SURE, but redraws only those
+//  blocks specified by redraw buffers.
+//
+//-------------------------------
+FAST()
+    getprev()
+    CALCBLUE.scrn = SCRNUM
+    CALCBLUE()
+    // If strength meter is in danger of being overwritten, mark it for redraw
+    metbufs.y = 20
+    metbufs3()
+    redkidmeter = metbufs.marked
+    // opponent meter too
+    metbufs.y = 28
+    metbufs2()
+    redoppmeter = metbufs.marked
+    // Draw o.s. characters first
+    yindex = 30
+    drawobjs()
+    // Draw 3 rows of 10 blocks (L-R, T-B)
+    rowno = 2
+    : FAST.row()
+end
 
- lda SCRNUM
- jsr calcblue
+FAST.row()
+    Dy = BlockBot[rowno + 1]:i
+    Ay = Dy - 3
+    yindex = rowno * 10
+    PRECED = PREV[rowno]:i
+    spreced = sprev[rowno]:i
+    sprecedflag = sprev[rowno]:m2
+    getbelow()
+    colno = 0
+    : FAST.loop()
+end
 
- lda #0
- ldy #20
- jsr metbufs3 ;If strength meter is in danger of
- sta redkidmeter ;being overwritten, mark it for redraw
+FAST.loop()
+    XCO = colno * 4
+    blockxco = XCO
+    getobjid.y = yindex
+    getobjid()
+    objid = getobjid.id
+    RedBlockFast()
+    PRECED = objid
+    spreced = state
+    sprecedflag = stateflag
+    yindex += 1
+    colno += 1
+    tmp0 = colno < 10
+    tmp0 ? : FAST.loop()
+    tmp0 = rowno == 0
+    tmp0 ? : FAST.cont()
+    rowno -= 1
+    : FAST.row()
+end
 
- lda #0
- ldy #28
- jsr metbufs2
- sta redoppmeter ;opponent meter too
+// Now draw bottom row of screen above (D-sections only)
+FAST.cont()
+    setback()
+    rowno = 2
+    Dy = 2
+    Ay = -1
+    yindex = 20
+    PRECED = 0
+    SURE.save[0]:i = scrnBelow
+    SURE.save[1]:i = scrnBelowL
+    scrnBelow = SCRNUM
+    scrnBelowL = scrnLeft
+    getbelow()
+    tmp0 = scrnAbove == 0
+    tmp0 ? : FAST.done()
+    CALCBLUE.scrn = scrnAbove
+    CALCBLUE()
+    colno = 0
+    : FAST.dloop()
+end
 
- lda #30
- sta yindex
- jsr drawobjs ;Draw o.s. characters first
+FAST.dloop()
+    blockxco = colno * 4
+    XCO = blockxco
+    getobjid.y = yindex
+    getobjid1()
+    objid = getobjid.id
+    RedDFast()
+    PRECED = objid
+    spreced = state
+    sprecedflag = stateflag
+    yindex += 1
+    colno += 1
+    tmp0 = colno < 10
+    tmp0 ? : FAST.dloop()
+    : FAST.done()
+end
 
-*  Draw 3 rows of 10 blocks (L-R, T-B)
-
- ldy #2
-:row sty rowno
-
- lda BlockBot+1,y
- sta Dy
- sec
- sbc #3
- sta Ay
-
- lda Mult10,y
- sta yindex
-
- lda PREV,y
- sta PRECED
- lda sprev,y
- sta spreced
-
- jsr getbelow
-
- lda #0
- sta colno
-
-:loop asl
- asl
- sta XCO
- sta blockxco
-
- ldy yindex
- jsr getobjid
- sta objid
-
- jsr RedBlockFast
-
- lda objid
- sta PRECED
- lda state
- sta spreced
-
- inc yindex
- inc colno
-
- lda colno
- cmp #10
- bcs :nextln
- jmp :loop
-
-:nextln ldy rowno
- beq :cont
- dey
- jmp :row
-
-* Now draw bottom row of screen above (D-sections only)
-
-:cont jsr setback
-
- ldy #2
- sty rowno
-
- lda #2
- sta Dy
- lda #-1
- sta Ay
-
- lda Mult10,y
- sta yindex
-
- lda #0
- sta PRECED
-
- lda scrnBelow
- pha
- lda scrnBelowL
- pha
-
- lda SCRNUM
- sta scrnBelow
- lda scrnLeft
- sta scrnBelowL
-
- jsr getbelow
-
- lda scrnAbove
- beq :done
- jsr calcblue
-
- lda #0
- sta colno
-:dloop
- asl
- asl
- sta blockxco
- sta XCO
-
- ldy yindex
- jsr getobjid1
- sta objid
-
- jsr RedDFast
-
- lda objid
- sta PRECED
- lda state
- sta spreced
-
- inc yindex
- inc colno
-
- lda colno
- cmp #10
- bcc :dloop
-
-:done
- pla
- sta scrnBelowL
- pla
- sta scrnBelow
-
-* Now draw comix (impact stars) & strength meters
-
- lda #$ff
- sta yindex
- jsr drawobjs ;draw comix (index = -1)
-
- do EditorDisk
- lda inbuilder
- bne ]rts
- fin
-
- jmp updatemeters
-*/
+FAST.done()
+    scrnBelowL = SURE.save[1]:i
+    scrnBelow = SURE.save[0]:i
+    // Now draw comix (impact stars) & strength meters
+    // draw comix (index = -1)
+    yindex = -1
+    drawobjs()
+    // TODO updatemeters (GAMEBG)
+    :
+end
 
 //-------------------------------
 //
@@ -338,184 +300,155 @@ RedDSure()
     drawmd()
     : drawfrnt()
 end
-/*
-*-------------------------------
-*
-*  Partial block redraw (as specified by redraw buffers)
-*
-*-------------------------------
-RedBlockFast
- lda wipebuf,y ;is wipebuf marked?
- beq :skipwipe ;no--skip it
- sec
- sbc #1
- sta wipebuf,y ;decrement wipebuf
+//-------------------------------
+//
+//  Partial block redraw (as specified by redraw buffers)
+//
+//-------------------------------
+RedBlockFast()
+    // is wipebuf marked?
+    tmp0 = wipebuf[yindex]:i != 0
+    tmp0 ? RedBlockFast.wipe()
+    tmp0 = redbuf[yindex]:i != 0
+    tmp0 ? : RedBlockFast.red()
+    tmp0 = movebuf[yindex]:i != 0
+    tmp0 ? RedBlockFast.move()
+    : RedBlockFast.skipmove()
+end
 
- jsr wipesq ;& wipe this block!
+// decrement wipebuf & wipe this block!
+RedBlockFast.wipe()
+    wipebuf[yindex]:i -= 1
+    : wipesq()
+end
 
- ldy yindex
+RedBlockFast.red()
+    redbuf[yindex]:i -= 1
+    setback()
+    RedBlockSure()
+    : RedBlockFast.skipmove()
+end
 
-:skipwipe
- lda redbuf,y
- beq :skipred
- sec
- sbc #1
- sta redbuf,y
+RedBlockFast.move()
+    movebuf[yindex]:i -= 1
+    setback()
+    drawmc()
+    drawmb()
+    : drawma()
+end
 
- jsr setback
- jsr RedBlockSure
+RedBlockFast.skipmove()
+    tmp0 = floorbuf[yindex]:i != 0
+    tmp0 ? : RedBlockFast.floor()
+    tmp0 = halfbuf[yindex]:i != 0
+    tmp0 ? RedBlockFast.half()
+    : RedBlockFast.skiphalf()
+end
 
- ldy yindex
- bpl :skipmove
+RedBlockFast.floor()
+    floorbuf[yindex]:i -= 1
+    setmid()
+    drawfloor()
+    : RedBlockFast.skiphalf()
+end
 
-:skipred
- lda movebuf,y
- beq :skipmove
- sec
- sbc #1
- sta movebuf,y
+RedBlockFast.half()
+    halfbuf[yindex]:i -= 1
+    setmid()
+    : drawhalf()
+end
 
- jsr setback
- jsr drawmc
- jsr drawmb
- jsr drawma
+RedBlockFast.skiphalf()
+    tmp0 = objbuf[yindex]:i != 0
+    tmp0 ? RedBlockFast.obj()
+    tmp0 = fredbuf[yindex]:i != 0
+    tmp0 ? RedBlockFast.fred()
+    :
+end
 
- ldy yindex
+// draw all objects in this block
+RedBlockFast.obj()
+    objbuf[yindex]:i = 0
+    drawobjs()
+    XCO = blockxco
+    :
+end
 
-:skipmove
- lda floorbuf,y
- beq :skipfloor
- sec
- sbc #1
- sta floorbuf,y
+RedBlockFast.fred()
+    fredbuf[yindex]:i -= 1
+    : drawfrnt()
+end
 
- jsr setmid
- jsr drawfloor
+//-------------------------------
+//
+//  Partial D-section redraw
+//
+//-------------------------------
+RedDFast()
+    // is topbuf marked?
+    tmp0 = topbuf[colno]:i == 0
+    tmp0 ? :
+    topbuf[colno]:i -= 1
+    wiped()
+    drawc()
+    drawmc()
+    drawb()
+    // (both bg and fg)
+    redrawd()
+    drawmd()
+    : drawfrnt()
+end
 
- ldy yindex
- bpl :skiphalf
+//-------------------------------
+//
+//  Draw objects
+//
+//  Draw object/s with index # = yindex
+//  (Add appropriate images to mid list)
+//
+//-------------------------------
+drawobjs()
+    // Go through obj list looking for objINDX = yindex
+    sortCount = 0
+    frameadv.y = 0
+    : drawobjs.loop()
+end
 
-:skipfloor
- lda halfbuf,y
- beq :skiphalf
- sec
- sbc #1
- sta halfbuf,y
+drawobjs.loop()
+    tmp0 = frameadv.y >= objCount
+    tmp0 ? : drawobjs.found()
+    tmp0 = objINDX[frameadv.y]:i == yindex
+    // Found a match--add object to sort list
+    tmp0 ? drawobjs.add()
+    frameadv.y += 1
+    : drawobjs.loop()
+end
 
- jsr setmid
- jsr drawhalf
+drawobjs.add()
+    sortX[sortCount]:i = frameadv.y
+    sortCount += 1
+    :
+end
 
- ldy yindex
+drawobjs.found()
+    tmp0 = sortCount == 0
+    tmp0 ? :
+    // Sort them into back-to-front order
+    sortlist()
+    // Transfer sorted objects from obj list to mid list
+    xsave = 0
+    : drawobjs.loop2()
+end
 
-:skiphalf
- lda objbuf,y
- beq :skipobj
-
- lda #0
- sta objbuf,y
-
- jsr drawobjs ;draw all objects in this block
-
- lda blockxco
- sta XCO
-
- ldy yindex
-
-:skipobj
- lda fredbuf,y
- beq :skipfred
- sec
- sbc #1
- sta fredbuf,y
-
- jsr drawfrnt
-
- ldy yindex
-
-:skipfred
-]rts rts
-
-*-------------------------------
-*
-*  Partial D-section redraw
-*
-*-------------------------------
-RedDFast
- ldy colno
- lda topbuf,y ;is topbuf marked?
- beq :skip ;no--skip it
- sec
- sbc #1
- sta topbuf,y
-
- jsr wiped
- jsr drawc
- jsr drawmc
- jsr drawb
- jsr redrawd ;(both bg and fg)
- jsr drawmd
- jsr drawfrnt
-:skip
-]rts rts
-
-*-------------------------------
-*
-*  Draw objects
-*
-*  Draw object/s with index # = yindex
-*  (Add appropriate images to mid list)
-*
-*-------------------------------
-drawobjs
-
-* Go through obj list looking for objINDX = yindex
-
- lda objX
- beq :rts
-
- ldy #0 ;y = sort list index
- ldx #1 ;x = object list index
-
-:loop lda objINDX,x
- cmp yindex
- bne :next
-;Found a match--add object to sort list
- txa
- iny
- sta sortX,y
-
-:next inx
- cpx objX
- bcc :loop
- beq :loop
-
- cpy #0
- beq :rts
- sty sortX ;# of objects in sort list
-
-* Sort them into back-to-front order
-
- jsr sortlist
-
-* Transfer sorted objects from obj list to mid list
-
- ldx #1
-:loop2
- stx xsave
-
- lda sortX,x
- tax ;obj list index
-
- jsr drawobjx ;draw object #x
-
- ldx xsave
- inx
- cpx sortX
- bcc :loop2
- beq :loop2
-;Done
-:rts rts
-*/
+drawobjs.loop2()
+    tmp0 = xsave >= sortCount
+    tmp0 ? :
+    // draw object #x
+    drawobjx.x = sortX[xsave]:i
+    drawobjx()
+    xsave += 1
+    : drawobjs.loop2()
+end
 
 //-------------------------------
 //
@@ -659,54 +592,32 @@ getbelow.llblack()
     tmp0 ? BELOW[0]:i = space
     : getbelow.done()
 end
-/*
-*-------------------------------
-*
-*  L O A D   O B J E C T
-*
-*  Load vars with object data
-*
-*  In:  x = object table index
-*       X, OFF, Y, IMG, FACE, TYP, CU, CD, CL, CR, TAB
-*
-*  Out: XCO, OFFSET, YCO, IMAGE, TABLE
-*       FCharFace, FCharCU-CD-CL-CR
-*       A = objTYP
-*
-*-------------------------------
-loadobj
- lda objX,x
- sta FCharX
- sta XCO
-
- lda objOFF,x
- sta OFFSET
-
- lda objY,x
- sta FCharY
- sta YCO
-
- lda objIMG,x
- sta IMAGE
-
- lda objTAB,x
- sta TABLE
-
- lda objFACE,x
- sta FCharFace
-
- lda objCU,x
- sta FCharCU
- lda objCD,x
- sta FCharCD
- lda objCL,x
- sta FCharCL
- lda objCR,x
- sta FCharCR
-
- lda objTYP,x
-]rts rts
-*/
+//-------------------------------
+//
+//  L O A D   O B J E C T
+//
+//  Load vars with object data
+//
+//  In:  drawobjx.x = object table index
+//  Out: XCO, OFFSET, YCO, IMAGE, midtable,
+//       FCharX, FCharY, FCharFace, FCharCU-CD-CL-CR
+//
+//-------------------------------
+loadobj()
+    FCharX = objX[drawobjx.x]:i
+    cvtx.x = FCharX
+    CVTX()
+    FCharY = objY[drawobjx.x]:i
+    YCO = FCharY
+    IMAGE = objIMG[drawobjx.x]:i
+    midtable = objTAB[drawobjx.x]:i
+    FCharFace = objFACE[drawobjx.x]:m2
+    FCharCU = objCU[drawobjx.x]:i
+    FCharCD = objCD[drawobjx.x]:i
+    FCharCL = objCL[drawobjx.x]:i
+    FCharCR = objCR[drawobjx.x]:i
+    :
+end
 
 //-------------------------------
 //
@@ -1096,11 +1007,23 @@ end
 //-------------------------------
 // PORT: "add" was a jump to addback or addmidezfast, set by setback and setmid; renamed, since add is an intrinsic
 addany()
-    // TODO setmid (addmidezfast)
+    addtomid ? : addmidezfast()
     : ADDBACK()
 end
 
+addmidezfast()
+    addmid.type = UseFastlay
+    addmid.char = 0
+    : ADDMIDEZ()
+end
+
 setback()
+    addtomid = 0
+    :
+end
+
+setmid()
+    addtomid = 1
     :
 end
 
@@ -1164,122 +1087,120 @@ drawmd()
     tmp0 ? : drawloosed()
     :
 end
-/*
-*-------------------------------
-*
-*  D R A W   F L O O R
-*
-*-------------------------------
-drawfloor
- lda PRECED ;empty space to left?
- bne ]rts
-]drawflr
- jsr addamask
- jsr adda
- jsr drawma
- jmp drawd
+//-------------------------------
+//
+//  D R A W   F L O O R
+//
+//-------------------------------
+drawfloor()
+    // empty space to left?
+    tmp0 = PRECED != 0
+    tmp0 ? :
+    : drawfloor.drawflr()
+end
 
-*-------------------------------
-*
-*  D R A W   H A L F
-*
-*  Special version of "drawfloor" for climbup
-*
-*-------------------------------
-drawhalf
- lda PRECED
- bne ]rts
+drawfloor.drawflr()
+    addamask()
+    adda()
+    drawma()
+    : drawd()
+end
 
-* empty space to left -- mask & draw "A" section
+//-------------------------------
+//
+//  D R A W   H A L F
+//
+//  Special version of "drawfloor" for climbup
+//
+//-------------------------------
+drawhalf()
+    tmp0 = PRECED != 0
+    tmp0 ? :
+    // empty space to left -- mask & draw "A" section
+    tmp0 = objid == floor
+    tmp0 ? : drawhalf.flr()
+    tmp0 = objid == torch
+    tmp0 ? : drawhalf.flr()
+    tmp0 = objid == dpressplate
+    tmp0 ? : drawhalf.flr()
+    tmp0 = objid == exit
+    tmp0 ? : drawhalf.flr()
+    // if there's no halfpiece for this objid, redraw full floorpiece
+    tmp0 = BGset1 != 1
+    tmp0 ? : drawfloor.drawflr()
+    tmp0 = objid == posts
+    tmp0 ? : drawhalf.post()
+    tmp0 = objid == archbot
+    tmp0 ? : drawhalf.post()
+    : drawfloor.drawflr()
+end
 
- ldx objid
- cpx #floor
- beq :flr
- cpx #torch
- beq :flr
- cpx #dpressplate
- beq :flr
- cpx #exit
- beq :flr
+drawhalf.post()
+    drawhalf.sub()
+    IMAGE = CUpost
+    : drawhalf.cont()
+end
 
- lda BGset1
- cmp #1 ;pal?
- bne ]drawflr ;if there's no halfpiece for this objid,
-;redraw full floorpiece
- cpx #posts
- beq :post
- cpx #archbot
- bne ]drawflr
+drawhalf.flr()
+    drawhalf.sub()
+    IMAGE = CUpiece
+    : drawhalf.cont()
+end
 
-:post jsr :sub
- lda #CUpost
- bne :cont
+drawhalf.cont()
+    OPACITY = ora
+    addany()
+    : drawd()
+end
 
-:flr jsr :sub
- lda #CUpiece
-:cont sta IMAGE
- lda #ora
- sta OPACITY
- jsr add
- jmp drawd
+drawhalf.sub()
+    IMAGE = CUmask
+    XCO = blockxco
+    YCO = Ay
+    // quick trick for dpressplate
+    tmp0 = objid == dpressplate
+    tmp0 ? YCO += 1
+    OPACITY = and
+    : addany()
+end
 
-:sub lda #CUmask
- sta IMAGE
- lda blockxco
- sta XCO
- lda Ay
- sta YCO
- ldx objid
- cpx #dpressplate
- bne :1
- inc YCO ;quick trick for dpressplate
-:1 lda #and
- sta OPACITY
- jmp add
+//-------------------------------
+//
+//  S H O R T   W I P E
+//
+//  In: yindex
+//
+//-------------------------------
+wipesq()
+    height = whitebuf[yindex]:i
+    : wipesq.wipe()
+end
 
-*-------------------------------
-*
-*  S H O R T   W I P E
-*
-*  In: Y = buffer index
-*
-*-------------------------------
-wipesq
- lda whitebuf,y
-]wipe sta height
+wipesq.wipe()
+    width = 4
+    XCO = blockxco
+    YCO = Dy
+    // TODO addwipe (wipe list)
+    :
+end
 
- lda #4
- sta width
-
- lda blockxco
- sta XCO
-
- lda Dy
- sta YCO
-
- lda #$80
- jmp addwipe
-]rts rts
-
-*-------------------------------
-*
-* Wipe D-section
-*
-*-------------------------------
-wiped
- lda objid
- cmp #pillartop
- beq ]rts
- cmp #panelwif
- beq ]rts
- cmp #panelwof
- beq ]rts
- cmp #block
- beq ]rts
-
- lda #3
- jmp ]wipe
-*/
+//-------------------------------
+//
+// Wipe D-section
+//
+//-------------------------------
+wiped()
+    tmp0 = objid == pillartop
+    tmp0 ? :
+    tmp0 = objid == panelwif
+    tmp0 ? :
+    tmp0 = objid == panelwof
+    tmp0 ? :
+    tmp0 = objid == solidblock
+    tmp0 ? :
+    height = 3
+    : wipesq.wipe()
+end
 
 //-------------------------------
 //  D R A W  L O O S E  F L O O R  " D "
@@ -1666,44 +1587,24 @@ restorebot()
     checkc.visible ? dodrawc()
     : drawa()
 end
+//-------------------------------
+//
+//  Draw object #x
+//  (Add appropriate images to mid table)
+//
+//  In: drawobjx.x = object table index
+//
+//-------------------------------
+drawobjx()
+    // Load vars with object data
+    loadobj()
+    tmp0 = objTYP[drawobjx.x]:i == TypeKid
+    tmp0 ? : DRAWKID()
+    // TODO TypeReflect, TypeShad, TypeFF, TypeSword, TypeComix, TypeGd
+    :
+end
+
 /*
-*-------------------------------
-*
-*  Draw object #x
-*  (Add appropriate images to mid table)
-*
-*  In: x = object table index
-*
-*-------------------------------
-drawobjx
- jsr loadobj ;Load vars with object data
-;A = object type
- cmp #TypeKid
- beq :kid
- cmp #TypeReflect
- bne :1
-:kid jmp DrawKid
-
-:1 cmp #TypeShad
- bne :2
- jmp DrawShad
-
-:2 cmp #TypeFF ;PORT: TypeFF flag
- bne :3
- jmp DrawFF
-
-:3 cmp #TypeSword
- beq :5
- cmp #TypeComix
- bne :4
-:5 jmp DrawSword
-
-:4 cmp #TypeGd
- bne :6
- jmp DrawGuard
-:6
-]rts rts
-
 *-------------------------------
 * Draw Falling Floor
 *-------------------------------
@@ -1842,84 +1743,71 @@ getobjbldr
  rts
  fin
 
-*-------------------------------
-*
-*  Sort objects in sort list into back-to-front order
-*  (Foremost object should be at bottom of list)
-*
-*-------------------------------
-sortlist
+*/
+//-------------------------------
+//
+//  Sort objects in sort list into back-to-front order
+//  (Foremost object should be at bottom of list)
+//
+//-------------------------------
+sortlist()
+    // no switches yet this pass
+    switches = 0
+    // start at bottom of list
+    xsave = sortCount - 1
+    : sortlist.loop()
+end
 
-:newpass
- lda #0
- sta switches ;no switches yet this pass
+sortlist.loop()
+    // at top of list? yes--pass complated
+    tmp0 = xsave <= 0
+    tmp0 ? : sortlist.attop()
+    // Is obj[X] in front of obj[X-1]?
+    compare()
+    // No--switch objects
+    compare.behind ? sortlist.switch()
+    // move up in list
+    xsave -= 1
+    : sortlist.loop()
+end
 
- ldx sortX ;start at bottom of list
+sortlist.switch()
+    obj1 = sortX[xsave]:i
+    sortX[xsave]:i = sortX[xsave + -1]:i
+    sortX[xsave + -1]:i = obj1
+    switches = 1
+    :
+end
 
-:loop cpx #1 ;at top of list?
- beq :attop ;yes--pass complated
+// At top of list--pass completed
+sortlist.attop()
+    // Any switches this pass? Yes--do it again
+    tmp0 = switches != 0
+    tmp0 ? : sortlist()
+    // No switches made--objects are in order
+    :
+end
 
- stx xsave
-
- jsr compare ;Is obj[X] in front of obj[X-1]?
-
- ldx xsave
-
- bcc :ok ;Yes--continue
-;No--switch objects
- lda sortX,x
- pha
- lda sortX-1,x
- sta sortX,x
- pla
- sta sortX-1,x ;switch [X] with [X-1]
-
-:ok dex
- bne :loop ;move up in list
-
-* At top of list--pass completed
-
-:attop
- lda switches ;Any switches this pass?
- bne :newpass ;Yes--do it again
-
-* No switches made--objects are in order
-
-:rts rts
-
-*-------------------------------
-*
-*  Compare object [xsave] with object [xsave-1]
-*
-*  If X is IN FRONT OF X-1, or if it doesn't matter, return cc;
-*  If X is BEHIND X-1, return cs (switch 'em).
-*
-*-------------------------------
-compare
- lda sortX,x
- sta obj1 ;obj index [X]
- lda sortX-1,x
- sta obj2 ;obj index [X-1]
-
- ldx obj1
- ldy obj2
-
- lda objTYP,x
- cmp #TypeShad
- beq :xinfront ;enemy is always in front
-
- lda objY,x
- cmp objY,y
- beq :same
- bcc :xinfront
- bcs :yinfront
-
-:same
-:xinfront clc
- rts
-
-:yinfront sec
- rts
+//-------------------------------
+//
+//  Compare object [xsave] with object [xsave-1]
+//
+//  If X is IN FRONT OF X-1, or if it doesn't matter, compare.behind = 0;
+//  If X is BEHIND X-1, compare.behind = 1 (switch 'em).
+//
+//-------------------------------
+compare()
+    // obj index [X], [X-1]
+    obj1 = sortX[xsave]:i
+    obj2 = sortX[xsave + -1]:i
+    compare.behind = 0
+    // enemy is always in front
+    tmp0 = objTYP[obj1]:i == TypeShad
+    tmp0 ? :
+    compare.behind = objY[obj1]:i > objY[obj2]:i
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1964,21 +1852,37 @@ getinitobj1
 :skip clc
 ]rts rts
 
-*-------------------------------
-metbufs3 jsr mbsub
- iny
-metbufs2 jsr mbsub
- iny
-mbsub ora redbuf,y
- ora floorbuf,y
- ora halfbuf,y
- ora fredbuf,y
- ora wipebuf,y
- rts
-
-*-------------------------------
- lst
- ds 1
- usr $a9,3,$490,*-org
- lst off
 */
+//-------------------------------
+// Is any redraw buffer marked for metbufs.y and the next 1 or 2 blocks? (metbufs.marked)
+metbufs3()
+    metbufs.marked = 0
+    mbsub()
+    metbufs.y += 1
+    : metbufs2.cont()
+end
+
+metbufs2()
+    metbufs.marked = 0
+    : metbufs2.cont()
+end
+
+metbufs2.cont()
+    mbsub()
+    metbufs.y += 1
+    : mbsub()
+end
+
+mbsub()
+    tmp0 = redbuf[metbufs.y]:i != 0
+    metbufs.marked ^*= tmp0
+    tmp0 = floorbuf[metbufs.y]:i != 0
+    metbufs.marked ^*= tmp0
+    tmp0 = halfbuf[metbufs.y]:i != 0
+    metbufs.marked ^*= tmp0
+    tmp0 = fredbuf[metbufs.y]:i != 0
+    metbufs.marked ^*= tmp0
+    tmp0 = wipebuf[metbufs.y]:i != 0
+    metbufs.marked ^*= tmp0
+    :
+end

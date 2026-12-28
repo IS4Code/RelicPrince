@@ -11,8 +11,9 @@ namespace PrinceOfPersia;
 static class ImageDecoder
 {
     // Header fields per image number
-    public const int HeaderSize = 10;
-    // Width (pixels), height, pixels at an even and odd column, then (start, count) of on, off and mask runs
+    public const int HeaderSize = 18;
+    // Width (pixels), height, RGBA rows for normal even, normal odd, mirrored even, mirrored odd left columns,
+    // then (start, count) of the on, off and mask runs, normal, then mirrored
     // Runs are (row, column, length) triples, rows from the top
 
     // Colours by palette bit and column parity
@@ -49,8 +50,7 @@ static class ImageDecoder
                 DecodeImage(data.Slice(offset + 2, width * height), width, height, (128 * t + n) * HeaderSize, integers, pixels);
             }
         }
-        var ints = integers.ToArray();
-        return new DecodedResource(integers: ints, fractionals: pixels.ToArray());
+        return new DecodedResource(integers: integers.ToArray(), fractionals: pixels.ToArray());
     }
 
     static void DecodeImage(ReadOnlySpan<byte> data, int width, int height, int header, List<BigInteger> integers, List<Fractional> pixels)
@@ -75,38 +75,43 @@ static class ImageDecoder
 
         integers[header] = w;
         integers[header + 1] = height;
-        for(int parity = 0; parity < 2; parity++)
+        for(int mirror = 0; mirror < 2; mirror++)
         {
-            integers[header + 2 + parity] = pixels.Count;
-            for(int y = 0; y < height; y++)
+            bool On(int y, int x) => on[y, mirror == 0 ? x : w - 1 - x];
+            bool Palette(int y, int x) => palette[y, mirror == 0 ? x : w - 1 - x];
+            for(int parity = 0; parity < 2; parity++)
             {
-                for(int x = 0; x < w; x++)
+                integers[header + 2 + mirror * 2 + parity] = pixels.Count;
+                for(int y = 0; y < height; y++)
                 {
-                    byte[] rgb;
-                    if(!on[y, x])
+                    for(int x = 0; x < w; x++)
                     {
-                        rgb = [0, 0, 0];
+                        byte[] rgb;
+                        if(!On(y, x))
+                        {
+                            rgb = [0, 0, 0];
+                        }
+                        else if((x > 0 && On(y, x - 1)) || (x + 1 < w && On(y, x + 1)))
+                        {
+                            rgb = [255, 255, 255];
+                        }
+                        else
+                        {
+                            rgb = colours[(Palette(y, x) ? 2 : 0) + ((x + parity) & 1)];
+                        }
+                        pixels.Add(ToFractional(rgb[0]));
+                        pixels.Add(ToFractional(rgb[1]));
+                        pixels.Add(ToFractional(rgb[2]));
+                        pixels.Add(Fractional.MaxValue);
                     }
-                    else if((x > 0 && on[y, x - 1]) || (x + 1 < w && on[y, x + 1]))
-                    {
-                        rgb = [255, 255, 255];
-                    }
-                    else
-                    {
-                        rgb = colours[(palette[y, x] ? 2 : 0) + ((x + parity) & 1)];
-                    }
-                    pixels.Add(ToFractional(rgb[0]));
-                    pixels.Add(ToFractional(rgb[1]));
-                    pixels.Add(ToFractional(rgb[2]));
-                    pixels.Add(Fractional.MaxValue);
                 }
             }
+            int runs = header + 6 + mirror * 6;
+            AddRuns(integers, runs, height, w, On);
+            AddRuns(integers, runs + 2, height, w, (y, x) => !On(y, x));
+            // Pixels on and their horizontal neighbours (MASKTAB)
+            AddRuns(integers, runs + 4, height, w, (y, x) => On(y, x) || (x > 0 && On(y, x - 1)) || (x + 1 < w && On(y, x + 1)));
         }
-
-        AddRuns(integers, header + 4, height, w, (y, x) => on[y, x]);
-        AddRuns(integers, header + 6, height, w, (y, x) => !on[y, x]);
-        // Pixels on and their horizontal neighbours (MASKTAB)
-        AddRuns(integers, header + 8, height, w, (y, x) => on[y, x] || (x > 0 && on[y, x - 1]) || (x + 1 < w && on[y, x + 1]));
     }
 
     static void AddRuns(List<BigInteger> integers, int field, int height, int width, Func<int, int, bool> included)

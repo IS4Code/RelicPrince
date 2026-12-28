@@ -1,3 +1,4 @@
+/*
 * specialk
 EditorDisk = 0
 FinalDisk = 0 ;removes all cheat keys
@@ -1350,3 +1351,4 @@ STROBE jsr keys ;Detect & respond to keypresses
 eof ds 1
   usr $a9,19,$b00,*-org
  lst off
+*/

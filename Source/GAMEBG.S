@@ -1,3 +1,10 @@
+// gamebg
+gamebg.locals[2:i]
+end
+chgoffset.d := gamebg.locals[0]:i
+addcharobj.type := gamebg.locals[1]:i
+
+/*
 * gamebg
 ThreeFive = 1
 EditorDisk = 0
@@ -385,108 +392,90 @@ setupimage
 ]rts
 :rts rts
 
-*-------------------------------
-* Draw Kid
-*-------------------------------
-DRAWKID
- lda backtolife
- beq :2
- lda PAGE
- beq ]rts ;flash when coming back to life
+*/
+//-------------------------------
+// Draw Kid
+//-------------------------------
+DRAWKID()
+    // flash when coming back to life (PORT: every other frame, the original's page 2)
+    tmp0 = backtolife != 0
+    tmp1 = FrameCount % 2
+    tmp1 = tmp1:i == 0
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? :
+    // flash between kid & shadowman
+    tmp0 = mergetimer >= 0
+    tmp1 = mergetimer % 2
+    tmp1 = tmp1:i != 0
+    tmp0:m2 *= tmp1:m2
+    tmp0 ? : DrawEored()
+    : DrawNormal()
+end
 
-:2 lda mergetimer
- bmi :1
- and #1
- beq :1
- jmp DrawEored ;flash between kid & shadowman
+//-------------------------------
+// Draw Sword
+//-------------------------------
+DRAWSWORD()
+    : DrawNormal()
+end
 
-:1 jmp DrawNormal
+//-------------------------------
+// Draw Shadowman
+//-------------------------------
+DRAWSHAD()
+    : DrawEored()
+end
 
-*-------------------------------
-* Draw Sword
-*-------------------------------
-DRAWSWORD
- jmp DrawNormal
+//-------------------------------
+// Draw Guard
+//-------------------------------
+DRAWGUARD()
+    // set by "ADDGUARD" in AUTO
+    tmp0 = GuardColor != 0
+    tmp0 ? : DrawShifted()
+    : DrawNormal()
+end
 
-*-------------------------------
-* Draw Shadowman
-*-------------------------------
-DRAWSHAD
- jmp DrawEored
+//-------------------------------
+DrawNormal()
+    OPACITY = mask
+    addmid.type = UseLayrsave
+    addmid.char = 1
+    : ADDMID()
+end
 
-*-------------------------------
-* Draw Guard
-*-------------------------------
-DRAWGUARD
- do EditorDisk
- lda #EditorDisk
- cmp #2
- beq DrawNormal
- fin
+//-------------------------------
+DrawShifted()
+    chgoffset.d = 1
+    chgoffset()
+    OPACITY = mask
+    addmid.type = UseLayrsave
+    addmid.char = 1
+    : ADDMID()
+end
 
- lda GuardColor ;set by "ADDGUARD" in AUTO
- beq DrawNormal
- bne DrawShifted
+//-------------------------------
+DrawEored()
+    OPACITY = eor
+    addmid.type = UseLayrsave
+    addmid.char = 1
+    : ADDMID()
+end
 
-*-------------------------------
-DrawNormal
- lda #mask
- sta OPACITY
+//-------------------------------
+chgoffset()
+    OFFSET += chgoffset.d
+    tmp0 = OFFSET >= 7
+    tmp0 ? chgoffset.carry()
+    :
+end
 
- lda #UseLayrsave.$80
- jmp addmid
-
-]rts rts
-
-*-------------------------------
-DrawShifted
- lda #1
- jsr chgoffset
-
- lda #mask
- sta OPACITY
-
- lda #UseLayrsave.$80
- jmp addmid
-
-*-------------------------------
-DrawEored
- lda #eor
- sta OPACITY
-
- lda #UseLayrsave.$80
- jmp addmid
-
-*-------------------------------
-chgoffset
- clc
- adc OFFSET
- cmp #7
- bcc :1
-
- inc XCO
- sec
- sbc #7
-
-:1 sta OFFSET
- rts
-
-*-------------------------------
-*
-* Update strength meters
-*
-*-------------------------------
-UPDATEMETERS
- lda redkidmeter
- beq :1
-
- jsr DrawKidMeter
-
-:1 lda redoppmeter
- beq ]rts
-
- jmp DrawOppMeter
-]rts rts
+chgoffset.carry()
+    XCO += 1
+    OFFSET -= 7
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1037,84 +1026,55 @@ SETUPCOMIX
  jmp addcharobj
 ]rts rts
 
-*-------------------------------
-*
-*  A D D   C H A R   O B J
-*
-*  Add a character to object table
-*
-*  In: FCharVars
-*      A = object type
-*
-*-------------------------------
-ADDCHAROBJ
- ldx objX ;# objects already in list
- inx
- cpx #maxobj
- bcs ]rts ;list full (shouldn't happen)
- stx objX
+*/
+//-------------------------------
+//
+//  A D D   C H A R   O B J
+//
+//  Add a character to the object table
+//
+//  In: FChar data; addcharobj.type
+//
+//-------------------------------
+ADDCHAROBJ()
+    // list full (shouldn't happen)
+    tmp0 = objCount >= maxobj
+    tmp0 ? :
+    drawobjx.x = objCount
+    objCount += 1
+    objTYP[drawobjx.x]:i = addcharobj.type
+    objTYP[drawobjx.x]:m2 = 0
+    // PORT: X kept in 280-res pixels, converted to byte/offset when drawn (cvtx)
+    objX[drawobjx.x]:i = FCharX
+    objOFF[drawobjx.x]:i = 0
+    objY[drawobjx.x]:i = FCharY
+    objCU[drawobjx.x]:i = FCharCU
+    objCL[drawobjx.x]:i = FCharCL
+    objCR[drawobjx.x]:i = FCharCR
+    objCD[drawobjx.x]:i = FCharCD
+    objIMG[drawobjx.x]:i = FCharImage
+    objTAB[drawobjx.x]:i = FCharTable
+    objFACE[drawobjx.x]:m2 = FCharFace
+    : SETOBJINDX()
+end
 
- sta objTYP,x
-
- lda FCharX
- sta XCO
- lda FCharX+1
- sta OFFSET
-
- txa
- pha
- jsr cvtx ;from 280-res to byte/offset
- pla
- tax
-
- lda XCO
- sta objX,x
- lda OFFSET
- sta objOFF,x
-
- lda FCharY
- sta objY,x
-
- lda FCharCU
- sta objCU,x
- lda FCharCL
- sta objCL,x
- lda FCharCR
- sta objCR,x
- lda FCharCD
- sta objCD,x
-
- lda FCharImage
- sta objIMG,x
-
- lda FCharTable
- sta objTAB,x
-
- lda FCharFace
- sta objFACE,x
-
- jmp SETOBJINDX
-
-*-------------------------------
-*
-*  S E T  O B J  I N D X
-*
-*  Set object index
-*
-*-------------------------------
-SETOBJINDX
- lda FCharIndex
- sta objINDX,x
-
- cmp #30
- bcs :os
-
- tax
-
- lda #1
- sta objbuf,x
-:os
- rts
+//-------------------------------
+//
+//  S E T  O B J  I N D X
+//
+//  Set object index
+//
+//-------------------------------
+SETOBJINDX()
+    objINDX[drawobjx.x]:i = FCharIndex
+    tmp0 = FCharIndex >= 30
+    tmp0 ? :
+    tmp0 = FCharIndex < 0
+    tmp0 ? :
+    objbuf[FCharIndex]:i = 1
+    :
+end
+/*
 
 *-------------------------------
 *
@@ -1190,3 +1150,4 @@ prchar
  ds 1
  usr $a9,17,$00,*-org
  lst off
+*/

@@ -1,3 +1,4 @@
+/*
 * ctrl
 org = $3a00
  tr on
@@ -1923,13 +1924,18 @@ DoJumphigh
  jsr jumpseq ;touch ceiling
 ]rts rts ;& don't forget to crop top
 
-*-------------------------------
-*  reread blocks
-*-------------------------------
-REREADBLOCKS
- jsr GetFrameInfo
- jmp GetBaseBlock
+*/
+//-------------------------------
+//
+//  Reread blocks
+//
+//-------------------------------
+rereadblocks()
+    GETFRAMEINFO()
+    : GETBASEBLOCK()
+end
 
+/*
 *-------------------------------
 *
 *  Is character stepping on a pressure plate?
@@ -2166,3 +2172,4 @@ PickItUp
  ds 1
  usr $a9,16,$00,*-org
  lst off
+*/

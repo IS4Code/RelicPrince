@@ -1,3 +1,4 @@
+/*
 * subs
 DemoDisk = 0
 EditorDisk = 0
@@ -1467,205 +1468,127 @@ DoScrn
 
  rts
 
-*-------------------------------
-*
-*  S T A R T   K I D
-*
-*  Put kid in his starting position for this level
-*
-*-------------------------------
-STARTKID
- lda level
- cmp #3
- bne :nomile
+*/
+//-------------------------------
+//
+//  S T A R T   K I D
+//
+//  Put kid in his starting position
+//
+//-------------------------------
+STARTKID()
+    // TODO Level 3 milestone (put him just inside 1st gate)
+    // in INFO
+    CharScrn = KidStartScrn
+    unindex.i = KidStartBlock
+    UNINDEX()
+    CharBlockX = unindex.x
+    CharBlockY = unindex.y
+    // put kid on starting block
+    getblockx.block = CharBlockX
+    GETBLOCKEJ()
+    CharX = getblockx.x + angle
+    CharX += 7
+    CharFace = ^KidStartFace
+    MaxKidStr = origstrength
+    tmp0 = level == 0
+    tmp0 ? MaxKidStr = 4
+    KidStrength = MaxKidStr
+    tmp0 = level == 1
+    tmp0 ? : STARTKID.special1()
+    tmp0 = level == 13
+    tmp0 ? : STARTKID.special13()
+    // Normal start: start in standing posn
+    jumpseq.n = turn
+    JUMPSEQ()
+    : STARTKID1()
+end
 
-* Level 3 milestone?
+STARTKID.special1()
+    // TODO slam gate shut (pushpp on screen 5, block 2, 0)
+    jumpseq.n = stepfall
+    JUMPSEQ()
+    : STARTKID1()
+end
 
-:special3
- lda milestone ;set to 1 when he gets past 1st gate
- beq :nomile
- lda #-1
- sta KidStartFace
- lda #2
- sta KidStartScrn
- lda #6
- sta KidStartBlock ;put him just inside 1st gate...
+// & for level 13
+STARTKID.special13()
+    jumpseq.n = running
+    JUMPSEQ()
+    : STARTKID1()
+end
 
- lda #7
- ldx #4
- ldy #0
- jsr rdblock
- lda #space
- sta (BlueType),y ;remove loose floor...
-;& continue
-:nomile
- lda KidStartScrn ;in INFO
- sta CharScrn
+STARTKID1()
+    CharY = FloorY[CharBlockY + 1]:i
+    CharAlive = 1
+    CharLife = 0
+    // kid
+    CharID = 0
+    CharNone = 0
+    CharXVel = 0
+    CharYVel = 0
+    waitingtojump = 0
+    weightless = 0
+    invert = 0
+    jarabove = 0
+    droppedout = 0
+    CharSword = 0
+    offguard = 0
+    // get next frame
+    ANIMCHAR()
+    // TODO WTLESS level: kid falls into screen 17
+    // save KidVars
+    : SAVEKID()
+end
 
- lda KidStartBlock
- jsr unindex ;return A = blockx, X = blocky
 
- sta CharBlockX
- stx CharBlockY
 
- lda CharBlockX
- jsr getblockej
- clc
- adc #angle+7
- sta CharX ;put kid on starting block
+TermVelocity := 33
+AccelGravity := 3
+WtlessTermVel := 4
+WtlessGravity := 1
 
- lda KidStartFace
- eor #$ff
- sta CharFace
+//-------------------------------
+//
+//  G R A V I T Y
+//
+//-------------------------------
+GRAVITY()
+    tmp0 = CharAction != 4
+    tmp0 ? :
+    tmp0 = weightless != 0
+    tmp0 ? : GRAVITY.wtless()
+    CharYVel += AccelGravity
+    tmp0 = CharYVel > TermVelocity
+    tmp0 ? CharYVel = TermVelocity
+    :
+end
 
- lda origstrength
- ldx level
- bne :notdemo
- lda #4
-:notdemo sta MaxKidStr
- sta KidStrength
+GRAVITY.wtless()
+    CharYVel += WtlessGravity
+    tmp0 = CharYVel > WtlessTermVel
+    tmp0 ? CharYVel = WtlessTermVel
+    :
+end
 
- do EditorDisk
- jmp :normal
- fin
-
- lda level
- cmp #1
- beq :special1
- cmp #13
- beq :special13
- bne :normal
-
-* Special start for Level 1
-
-:special1
- lda #5 ;scrn
- ldx #2 ;blockx
- ldy #0 ;blocky
- jsr rdblock
- jsr pushpp ;slam gate shut
-
- lda #stepfall
- jsr jumpseq
- jmp STARTKID1
-
-* & for level 13
-
-:special13
- lda #running
- jsr jumpseq
- jmp STARTKID1
-
-* Normal start
-
-:normal lda #turn
- jsr jumpseq ;start in standing posn
-
-STARTKID1
- ldx CharBlockY
- lda FloorY+1,x
- sta CharY
-
- lda #-1
- sta CharLife ;ff = alive
-
- lda #0 ;kid
- sta CharID
-
- lda #0
- sta CharXVel
- sta CharYVel
- sta waitingtojump
- sta weightless
- sta invert
- sta jarabove
- sta droppedout
- sta CharSword
- sta offguard
-
-:done jsr animchar ;get next frame
-
-* WTLESS level only--kid falls into screen
-
- lda level
- cmp #7 ;WTLESS level
- bne :notsp
-
- lda yellowflag ;should be -
- bmi :yelok
- lda #$40
- sta timebomb ;2nd level copy protection PORT: copy protection, dropped
-:yelok
- lda CharScrn
- cmp #17
- bne :notsp
- lda #3 ;down
- jsr cut
-:notsp
- jmp SaveKid ;save KidVars
-
-]rts rts
-
-*-------------------------------
-*
-*  G R A V I T Y
-*
-*-------------------------------
-TermVelocity = 33
-AccelGravity = 3
-WtlessTermVel = 4
-WtlessGravity = 1
-
-GRAVITY
- lda CharAction
- cmp #4
- bne ]rts
-
- lda weightless
- bne :wtless
-
- lda CharYVel
- clc
- adc #AccelGravity
-
- cmp #TermVelocity
- bcc :ok
- lda #TermVelocity
-
-:ok sta CharYVel
-]rts rts
-
-:wtless lda CharYVel
- clc
- adc #WtlessGravity
-
- cmp #WtlessTermVel
- bcc :ok
- lda #WtlessTermVel
- bcs :ok
-
-*-------------------------------
-*
-*  Add falling velocity
-*
-*-------------------------------
-ADDFALL
- lda CharYVel
- clc
- adc CharY
- sta CharY
-
-* X-vel
-
- lda CharAction
- cmp #4 ;freefall?
- bne ]rts
-
- lda CharXVel
- jsr addcharx
- sta CharX
-
- jmp rereadblocks
+//-------------------------------
+//
+//  A D D   F A L L
+//
+//  Add falling velocity
+//
+//-------------------------------
+ADDFALL()
+    CharY += CharYVel
+    // X-vel: freefall?
+    tmp0 = CharAction != 4
+    tmp0 ? :
+    addcharx.dx = CharXVel
+    ADDCHARX()
+    CharX = addcharx.x
+    : rereadblocks()
+end
+/*
 
 *-------------------------------
 *
@@ -1765,3 +1688,4 @@ MIRAPPEAR
  ds 1
  usr $a9,20,$400,*-org
  lst off
+*/

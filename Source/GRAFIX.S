@@ -121,10 +121,18 @@ VBLvect jmp VBLANK ;changed by InitVBLANK if IIc
  put soundnames
  lst off
 */
-grafix.locals[4:i]
+grafix.locals[10:i 1:m]
 end
 index := grafix.locals[0]:i
 addlist.n := grafix.locals[1]:i
+addmid.type := grafix.locals[3]:i
+midtable := grafix.locals[4]:i          // chtable number of mid list images
+dimchar.image := grafix.locals[5]:i
+dimchar.table := grafix.locals[6]:i
+dimchar.width := grafix.locals[7]:i
+dimchar.height := grafix.locals[8]:i
+cvtx.x := grafix.locals[9]:i
+addmid.char := grafix.locals[0]:m2
 
 /*
 *-------------------------------
@@ -301,160 +309,100 @@ ADDWIPE ldx wipeX
  stx wipeX
 ]rts rts
 
-*-------------------------------
-*
-*  A D D   M I D
-*
-*  Add an image to mid table
-*
-*  In:  XCO, OFFSET, YCO, IMAGE, TABLE, OPACITY
-*       FCharFace, FCharCU-CD-CL-CR
-*       A = midTYP
-*
-*  midTYP bit 7: 1 = char tables, 0 = bg tables
-*  midTYP bits 0-6:
-*    0 = use fastlay (normal for floorpieces)
-*    1 = use lay alone
-*    2 = use lay with layrsave (normal for characters)
-*
-*  For char tables: IMAGE = image #, TABLE = table #
-*  For bg tables: IMAGE bits 0-6 = image #, bit 7 = table #
-*
-*-------------------------------
-ADDMID ldx midX
- inx
- cpx #maxmid
- bcs ]rts
-
- sta midTYP,x
-
- lda XCO
- sta midX,x
- lda OFFSET
- sta midOFF,x
-
- lda YCO
- sta midY,x
-
- lda IMAGE
- sta midIMG,x
-
- lda TABLE
- sta midTAB,x
-
- lda FCharFace ;- left, + right
- eor #$ff ;+ normal, - mirror
- and #$80
- ora OPACITY
- sta midOP,x
-
- lda FCharCU
- sta midCU,x
- lda FCharCD
- sta midCD,x
- lda FCharCL
- sta midCL,x
- lda FCharCR
- sta midCR,x
-
- stx midX
-]rts rts
-
-*-------------------------------
-*
-*  ADDMID "E-Z" version
-*
-*  No offset, no mirroring, no cropping
-*
-*  In: XCO, YCO, IMAGE, TABLE, OPACITY
-*      A = midTYP
-*
-*-------------------------------
-ADDMIDEZ lda #0
- sta OFFSET
-ADDMIDEZO
- ldx midX
- inx
- cpx #maxmid
- bcs ]rts
-
- sta midTYP,x
-
- lda XCO
- sta midX,x
- lda OFFSET
- sta midOFF,x
-
- lda YCO
- sta midY,x
-
- lda IMAGE
- sta midIMG,x
-
- lda TABLE
- sta midTAB,x
-
- lda OPACITY
- sta midOP,x
-
- lda #0
- sta midCU,x
- sta midCL,x
- lda #40
- sta midCR,x
- lda #192
- sta midCD,x
-
- stx midX
-]rts rts
-
-*-------------------------------
-*
-*  A D D P E E L
-*
-*  (Call immediately after layrsave)
-*  Add newly generated image to peel list
-*
-*-------------------------------
-ADDPEEL lda PEELIMG+1
- beq ]rts ;0 is layersave's signal to skip it
-
- lda PAGE
- beq :1
-
- do CopyProtect
- ldx purpleflag ;should be 1! PORT: copy protection, dropped
- lda dummy,x
-
- else
- lda #maxpeel
- fin
-
-:1 sta :sm+1 ;self-mod
-
- tax
- lda peelX,x ;# of images in peel list
- clc
- adc #1
- cmp #maxpeel
- bcs ]rts
- sta peelX,x
- clc
-:sm adc #0 ;0/maxpeel
- tax
-
- lda PEELXCO
- sta peelX,x
- lda PEELYCO
- sta peelY,x ;x & y coords of saved image
-
- lda PEELIMG
- sta peelIMGL,x
- lda PEELIMG+1
- sta peelIMGH,x ;2-byte image address (in peel buffer)
-
-]rts rts
 */
+//-------------------------------
+//
+//  A D D M I D
+//
+//  Add an image to MIDDLE image list
+//
+//  In: XCO, OFFSET, YCO, IMAGE, TABLE (number), OPACITY, FCharFace, FCharCU-CD-CL-CR
+//      addmid.type: 0 = use fastlay (normal for floorpieces), 1 = use lay alone,
+//                   2 = use lay with layrsave (normal for characters)
+//      addmid.char: char tables (else bg tables)
+//
+//  PORT: TABLE is passed as midtable (a number), the drawing sets the symbol
+//
+//-------------------------------
+ADDMID()
+    addlist.n = midCount + 1
+    tmp0 = addlist.n >= maxmid
+    tmp0 ? :
+    midTYP[midCount]:i = addmid.type
+    midTYP[midCount]:m2 = addmid.char
+    midX[midCount]:i = XCO
+    midOFF[midCount]:i = OFFSET
+    midY[midCount]:i = YCO
+    midIMG[midCount]:i = IMAGE
+    midTAB[midCount]:i = midtable
+    midOP[midCount]:i = OPACITY
+    // - left, + right --> + normal, - mirror
+    midOP[midCount]:m2 = FCharFace == 0
+    midCU[midCount]:i = FCharCU
+    midCD[midCount]:i = FCharCD
+    midCL[midCount]:i = FCharCL
+    midCR[midCount]:i = FCharCR
+    midCount = addlist.n
+    :
+end
+
+//-------------------------------
+//
+//  ADDMID "E-Z" version
+//
+//  No offset, no mirroring, no cropping
+//
+//  In: XCO, YCO, IMAGE, OPACITY; addmid.type, addmid.char
+//
+//-------------------------------
+ADDMIDEZ()
+    OFFSET = 0
+    : ADDMIDEZO()
+end
+
+ADDMIDEZO()
+    addlist.n = midCount + 1
+    tmp0 = addlist.n >= maxmid
+    tmp0 ? :
+    midTYP[midCount]:i = addmid.type
+    midTYP[midCount]:m2 = addmid.char
+    midX[midCount]:i = XCO
+    midOFF[midCount]:i = OFFSET
+    midY[midCount]:i = YCO
+    midIMG[midCount]:i = IMAGE
+    midTAB[midCount]:i = midtable
+    midOP[midCount]:i = OPACITY
+    midOP[midCount]:m2 = 0
+    midCU[midCount]:i = 0
+    midCL[midCount]:i = 0
+    midCR[midCount]:i = 40
+    midCD[midCount]:i = 192
+    midCount = addlist.n
+    :
+end
+
+//-------------------------------
+//
+//  A D D P E E L
+//
+//  (Call immediately after layrsave)
+//  Add newly generated image to peel list
+//
+//-------------------------------
+ADDPEEL()
+    // -1 is layersave's signal to skip it
+    tmp0 = PEELIMG < 0
+    tmp0 ? :
+    tmp0 = peelCount >= maxpeel
+    tmp0 ? :
+    peelX[peelCount]:i = PEELXCO
+    peelY[peelCount]:i = PEELYCO
+    peelW[peelCount]:i = PEELW
+    peelH[peelCount]:i = PEELH
+    peelIMG[peelCount]:i = PEELIMG
+    peelCount += 1
+    :
+end
 
 //-------------------------------
 //
@@ -468,10 +416,21 @@ ADDPEEL lda PEELIMG+1
 DRAWALL()
     // Do general stuff like cls
     DOGEN()
-    // TODO SNGPEEL, ZEROPEEL, DRAWWIPE
+    // "Peel off" characters (using the peel list we set up last frame; PORT: 2 frames ago with two pages)
+    tmp0 = blackflag != 0
+    tmp0 ? : DRAWALL.nopeel()
+    SNGPEEL()
+    : DRAWALL.nopeel()
+end
+
+DRAWALL.nopeel()
+    // Zero just-used peel list
+    ZEROPEEL()
+    // TODO DRAWWIPE
     // Draw background plane images
     DRAWBACK()
-    // TODO DRAWMID
+    // Draw middle plane images (& save underlayers to now-clear peel list)
+    DRAWMID()
     // Draw foreground plane images
     DRAWFORE()
     // TODO DRAWMSG
@@ -588,126 +547,97 @@ DRAWFORE.dolay()
     OPACITY = fgOP[index]:i
     : FASTLAY()
 end
+//-------------------------------
+//
+//  S N G   P E E L
+//
+//  Draw peel list (in reverse order) using "peel"
+//
+//-------------------------------
+SNGPEEL()
+    index = peelCount
+    : SNGPEEL.loop()
+end
+
+SNGPEEL.loop()
+    tmp0 = index <= 0
+    tmp0 ? :
+    index -= 1
+    PEELIMG = peelIMG[index]:i
+    PEELXCO = peelX[index]:i
+    PEELYCO = peelY[index]:i
+    PEELW = peelW[index]:i
+    PEELH = peelH[index]:i
+    PEEL()
+    : SNGPEEL.loop()
+end
+
+//-------------------------------
+//
+//  D R A W M I D
+//
+//  Draw middle list (floorpieces & characters)
+//
+//-------------------------------
+DRAWMID()
+    index = 0
+    : DRAWMID.loop()
+end
+
+DRAWMID.loop()
+    tmp0 = index >= midCount
+    tmp0 ? :
+    IMAGE = midIMG[index]:i
+    XCO = midX[index]:i
+    YCO = midY[index]:i
+    OPACITY = midOP[index]:i
+    MIRROR = midOP[index]:m2
+    // char tables or bg tables
+    midTYP[index]:m2 ? DRAWMID.usechar()
+    tmp0 = midTYP[index]:m2 == 0
+    tmp0 ? setbgimg()
+    tmp0 = midTYP[index]:i == 0
+    tmp0 ? DRAWMID.fastlay()
+    tmp0 = midTYP[index]:i == 1
+    tmp0 ? DRAWMID.lay()
+    tmp0 = midTYP[index]:i == 2
+    tmp0 ? DRAWMID.layrsave()
+    index += 1
+    : DRAWMID.loop()
+end
+
+DRAWMID.usechar()
+    midtable = midTAB[index]:i
+    : setcharimg()
+end
+
+DRAWMID.fastlay()
+    : FASTLAY()
+end
+
+// save underlayer in peel buffer & add to peel list, then lay down image
+DRAWMID.layrsave()
+    DRAWMID.setaddl()
+    LAYRSAVE()
+    ADDPEEL()
+    : LAY()
+end
+
+DRAWMID.lay()
+    DRAWMID.setaddl()
+    : LAY()
+end
+
+// set additional params for lay
+DRAWMID.setaddl()
+    OFFSET = midOFF[index]:i
+    LEFTCUT = midCL[index]:i
+    RIGHTCUT = midCR[index]:i
+    TOPCUT = midCU[index]:i
+    BOTCUT = midCD[index]:i
+    :
+end
 /*
-*-------------------------------
-*
-*  S N G   P E E L
-*
-*  Draw peel list (in reverse order) using "peel" (fastlay)
-*
-*-------------------------------
-SNGPEEL
- ldx PAGE
- beq :1
- ldx #maxpeel
-:1 stx :sm+1
- lda peelX,x ;# of images in list
- beq ]rts
-
-:loop pha
- clc
-:sm adc #0 ;self-mod: 0 or maxpeel
- tax
-
- lda peelIMGL,x
- sta IMAGE
- lda peelIMGH,x
- sta IMAGE+1
- lda peelX,x
- sta XCO
- lda peelY,x
- sta YCO
- lda #sta
- sta OPACITY
- jsr peel
-
- pla
- sec
- sbc #1
- bne :loop
-]rts rts
-
-*-------------------------------
-*
-*  D R A W M I D
-*
-*  Draw middle list (floorpieces & characters)
-*
-*-------------------------------
-DRAWMID
- lda midX ;# of images in list
- beq ]rts
-
- ldx #1
-:loop stx index
-
- lda midIMG,x
- sta IMAGE
- lda midTAB,x
- sta TABLE
- lda midX,x
- sta XCO
- lda midY,x
- sta YCO
- lda midOP,x
- sta OPACITY
-
- lda midTYP,x ;+ use bg tables
- bmi :UseChar ;- use char tables
- jsr setbgimg ;protects A,X
- jmp :GotTable
-
-:UseChar jsr setcharimg ;protects A,X
-
-:GotTable ;A = midTYP,x
- and #$7f ;low 7 bits: 0 = fastlay, 1 = lay, 2 = layrsave
- beq :fastlay
- cmp #1
- beq :lay
- cmp #2
- beq :layrsave
-
-:Done ldx index
- inx
- cpx midX
- bcc :loop
- beq :loop
-]rts rts
-
-* midTYP values:
-*    0 = use fastlay (normal for floorpieces)
-*    1 = use lay alone
-*    2 = use lay with layrsave (normal for characters)
-
-:fastlay
- jsr fastlay
- jmp :Done
-
-:layrsave
- jsr :setaddl ;set additional params for lay
-
- jsr layrsave ;save underlayer in peel buffer
- jsr ADDPEEL ;& add to peel list
-
- jsr lay ;then lay down image
-
- jmp :Done
-
-:lay jsr :setaddl
- jsr lay
- jmp :Done
-
-:setaddl lda midOFF,x
- sta OFFSET
- lda midCL,x
- sta LEFTCUT
- lda midCR,x
- sta RIGHTCUT
- lda midCU,x
- sta TOPCUT
- lda midCD,x
- sta BOTCUT
- rts
 
 *-------------------------------
 *
@@ -777,125 +707,56 @@ setbgimg()
     TABLE:s = BGTABLE
     :
 end
-/*
-*-------------------------------
-*
-*  S E T   C H A R   I M A G E
-*
-*  In: TABLE = chtable # (0-7)
-*  Out: BANK, TABLE set for hires call
-*
-*  Protect A,X
-*
-*-------------------------------
-setcharimg
- pha
+//-------------------------------
+//
+//  S E T   C H A R   I M A G E
+//
+//  In: midtable = chtable # (0-7)
+//  Out: TABLE = its image set
+//
+//-------------------------------
+setcharimg()
+    TABLE:s = chtables[midtable]:s
+    :
+end
 
- ldy TABLE
- lda chtabbank,y
- sta BANK
+//-------------------------------
+//
+//  D I M C H A R
+//
+//  Get dimensions of character
+//  (Misc. routine for use by CTRL)
+//
+//  In: dimchar.image, dimchar.table
+//  Out: dimchar.width (bytes), dimchar.height
+//
+//-------------------------------
+DIMCHAR()
+    TABLE:s = chtables[dimchar.table]:s
+    dimchar.width = dimchar.image * 18
+    dimchar.height = TABLE[dimchar.width + 1]:i
+    dimchar.width = TABLE[dimchar.width]:i / 7
+    :
+end
 
- lda #0
- sta TABLE
- lda chtablist,y
- sta TABLE+1
-
- pla
- rts
-
-*-------------------------------
-*
-*  D I M C H A R
-*
-*  Get dimensions of character
-*  (Misc. routine for use by CTRL)
-*
-*  In: A = image #, X = table #
-*  Out: A = width, X = height
-*
-*-------------------------------
-DIMCHAR
- sta IMAGE
- stx TABLE
- jsr setcharimg
- jmp getwidth
-
-*-------------------------------
-*
-*  C V T X
-*
-*  Convert X-coord to byte & offset
-*  Works for both single & double hires
-*
-*  In: XCO/OFFSET = X-coord (2 bytes)
-*  Out: XCO/OFFSET = byte/offset
-*
-*  Hires scrn: X-coord range 0-279, byte range 0-39
-*  Dbl hires scrn: X-coord range 0-559, byte range 0-79
-*
-*  Trashes Y-register
-*
-*  Returns accurate results for all input (-32767 to 32767)
-*  but wildly offscreen values will slow it down
-*
-*-------------------------------
-]XL = XCO
-]XH = OFFSET
-
-range = 36*7 ;largest multiple of 7 under 256
-
-CVTX
- lda #0
- sta ]temp
-
- lda ]XH
- bmi :negative ;X < 0
- beq :ok ;0 <= X <= 255
-
-:loop lda ]temp
- clc
- adc #36
- sta ]temp
-
- lda ]XL
- sec
- sbc #range
- sta ]XL
-
- lda ]XH
- sbc #0
- sta ]XH
-
- bne :loop
-
-:ok ldy ]XL
- lda ByteTable,y
- clc
- adc ]temp
- sta XCO
-
- lda OffsetTable,y
- sta OFFSET
- rts
-
-:negative
- lda ]temp
- sec
- sbc #36
- sta ]temp
-
- lda ]XL
- clc
- adc #range
- sta ]XL
-
- lda ]XH
- adc #0
- sta ]XH
- bne :negative
- beq :ok
-]rts rts
-*/
+//-------------------------------
+//
+//  C V T X
+//
+//  Convert X-coord from 280-res to byte/offset
+//
+//  In: cvtx.x (280-res, may be negative)
+//  Out: XCO, OFFSET
+//
+//-------------------------------
+CVTX()
+    XCO = cvtx.x + 7000
+    XCO /= 7
+    XCO -= 1000
+    OFFSET = XCO * 7
+    OFFSET = cvtx.x - OFFSET
+    :
+end
 
 //-------------------------------
 //
@@ -912,45 +773,24 @@ ZEROLSTS()
     msgCount = 0
     :
 end
+//-------------------------------
+//
+//  Zero peel list & buffer
+//
+//  PORT: one list instead of one per page
+//
+//-------------------------------
+ZEROPEELS()
+    peelCount = 0
+    :
+end
+
+ZEROPEEL()
+    peelCount = 0
+    PEELBUF = 0
+    :
+end
 /*
-*-------------------------------
-*
-*  Zero both peel lists
-*
-*-------------------------------
-ZEROPEELS
- lda #0
- sta peelX
- sta peelX+maxpeel
-]rts rts
-
-*-------------------------------
-*
-*  Z E R O P E E L
-*
-*  Zero peel list & buffer for whichever page we're on
-*
-*  (Point PEELBUF to beginning of appropriate peel buffer
-*  & set #-of-images byte to zero)
-*
-*-------------------------------
-ZEROPEEL
- lda #0
- ldx PAGE
- beq :page1
-:page2 sta peelX+maxpeel
- lda #peelbuf2
- sta PEELBUF
- lda #>peelbuf2
- sta PEELBUF+1
- rts
-
-:page1 sta peelX
- lda #peelbuf1
- sta PEELBUF
- lda #>peelbuf1
- sta PEELBUF+1
- rts
 
 *-------------------------------
 *

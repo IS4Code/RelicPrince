@@ -33,18 +33,26 @@ end
 //  Redraw buffers
 //
 //-------------------------------
-// PORT: counters of 2 for the two pages; with one screen a redraw flag (m2) per block may do, decide with FRAMEADV
-/*
-halfbuf ds 30
-redbuf ds 30
-fredbuf ds 30
-floorbuf ds 30
-wipebuf ds 30
-movebuf ds 30
-objbuf ds 30
-whitebuf ds 30 ;PORT: wipe height in lines (i)
-topbuf ds 10
-*/
+// Counters per block: 0 = skip, else redraw and decrement
+// PORT: counters of 2 were for the two pages; kept, so such a block is redrawn twice (harmless)
+halfbuf[30:i]
+end
+redbuf[30:i]
+end
+fredbuf[30:i]
+end
+floorbuf[30:i]
+end
+wipebuf[30:i]
+end
+movebuf[30:i]
+end
+objbuf[30:i]
+end
+whitebuf[30:i]                          // wipe height in lines
+end
+topbuf[10:i]
+end
 
 //-------------------------------
 //
@@ -117,16 +125,14 @@ GdStartFace := &GDSTART[]:m2            // left
 // PORT EXT: fixed capacities could become resizable arrays
 maxback := 200
 maxfore := 100
-/*
-maxwipe = 20 ;x5
-maxpeel = 46 ;x4
-maxmid = 46 ;x11
-maxobj = 20 ;x12
-maxmsg = 32 ;x5
-*/
+maxwipe := 20
+maxpeel := 46
+maxmid := 46
+maxobj := 20
+maxmsg := 32
 
 // Counts of the lists (the original's element 0 of each X list)
-imlists[6:i 1:m]
+imlists[7:i 1:m]
 end
 bgCount := imlists[0]:i
 fgCount := imlists[1]:i
@@ -134,6 +140,7 @@ wipeCount := imlists[2]:i
 midCount := imlists[3]:i
 objCount := imlists[4]:i
 msgCount := imlists[5]:i
+peelCount := imlists[6]:i
 genCLS := imlists[0]:m2                 // clear screen
 
 bgX[200:i]
@@ -154,46 +161,83 @@ end
 fgOP[100:i]
 end
 
+wipeX[20:i]
+end
+wipeY[20:i]
+end
+wipeH[20:i]
+end
+wipeW[20:i]
+end
+wipeCOL[20:i]
+end
+
+// Peel list: underlayers saved by LAYRSAVE, restored the next frame
+// PORT: one list (one screen) instead of one per page; pixel rectangles and their start in peelbuf
+peelX[46:i]
+end
+peelY[46:i]
+end
+peelW[46:i]
+end
+peelH[46:i]
+end
+peelIMG[46:i]
+end
+peelbuf[400000:f]
+end
+
+// mid: TYP i 0 = fastlay, 1 = lay, 2 = layrsave, TYP m2 char tables (else bg); OP m2 mirrored
+midX[46:i]
+end
+midOFF[46:i]
+end
+midY[46:i]
+end
+midIMG[46:i]
+end
+midOP[46:i 46:m]
+end
+midTYP[46:i 46:m]
+end
+midCU[46:i]
+end
+midCD[46:i]
+end
+midCL[46:i]
+end
+midCR[46:i]
+end
+midTAB[46:i]
+end
+
+// obj: X is FCharX (280-wide pixels); FACE m2 left; TYP m2 MOB (the original's TypeFF bit)
+objINDX[20:i]
+end
+objX[20:i]
+end
+objOFF[20:i]
+end
+objY[20:i]
+end
+objIMG[20:i]
+end
+objFACE[20:m]
+end
+objTYP[20:i 20:m]
+end
+objCU[20:i]
+end
+objCD[20:i]
+end
+objCL[20:i]
+end
+objCR[20:i]
+end
+objTAB[20:i]
+end
+
 /*
-wipeX ds maxwipe
-wipeY ds maxwipe
-wipeH ds maxwipe
-wipeW ds maxwipe
-wipeCOL ds maxwipe
-*/
-
-// PORT: peel buffers save the background under sprites, x2 for the two pages; decide whether one screen still needs peeling
-/*
-peelX ds maxpeel*2
-peelY ds maxpeel*2
-peelIMGL ds maxpeel*2
-peelIMGH ds maxpeel*2
-
-midX ds maxmid
-midOFF ds maxmid
-midY ds maxmid
-midIMG ds maxmid
-midOP ds maxmid
-midTYP ds maxmid
-midCU ds maxmid
-midCD ds maxmid
-midCL ds maxmid
-midCR ds maxmid
-midTAB ds maxmid
-
-objINDX ds maxobj
-objX ds maxobj
-objOFF ds maxobj
-objY ds maxobj
-objIMG ds maxobj
-objFACE ds maxobj
-objTYP ds maxobj
-objCU ds maxobj
-objCD ds maxobj
-objCL ds maxobj
-objCR ds maxobj
-objTAB ds maxobj
-
 msgX ds maxmsg
 msgOFF ds maxmsg
 msgY ds maxmsg
@@ -206,7 +250,7 @@ msgOP ds maxmsg
 //  Hires parameters
 //
 //-------------------------------
-hrparams[9:i 5:m 1:s]
+hrparams[16:i 5:m 1:s]
 end
 XCO := hrparams[0]:i                    // byte column (7 pixels)
 YCO := hrparams[1]:i                    // bottom line
@@ -219,12 +263,12 @@ TOPCUT := hrparams[5]:i
 LEFTCUT := hrparams[6]:i
 RIGHTCUT := hrparams[7]:i
 BOTCUT := hrparams[8]:i
-/*
-PEELBUF ds 2 ;PORT: pointers into peel buffers -> indices
-PEELIMG ds 2
-PEELXCO ds 1
-PEELYCO ds 1
-*/
+PEELBUF := hrparams[9]:i                // first free channel in peelbuf
+PEELIMG := hrparams[10]:i               // start of the saved underlayer, -1 = none
+PEELXCO := hrparams[11]:i               // pixels
+PEELYCO := hrparams[12]:i
+PEELW := hrparams[13]:i
+PEELH := hrparams[14]:i
 
 //-------------------------------
 //
@@ -277,9 +321,9 @@ PREV[3:i]
 end
 sprev[3:i 3:m]
 end
-/*
-sortX ds $10
-*/
+sortX[16:i]
+end
+sortCount := globals[13]:i
 // objids and states of the row below, 1 block to the left
 BELOW[10:i]
 end

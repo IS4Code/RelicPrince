@@ -48,6 +48,7 @@ CharAlive := Char[15]:m2                // the original's CharLife = -1
 
 Op[16:i 16:m]
 end
+OpSeq := Op[9]:i
 Kid[16:i 16:m]
 end
 KidPosn := Kid[0]:i
@@ -64,6 +65,7 @@ Shad[16:i 16:m]
 end
 ShadNone := Shad[0]:m2
 ShadScrn := Shad[11]:i
+ShadID := Shad[13]:i
 
 //-------------------------------
 //
@@ -78,6 +80,146 @@ BGset1 := gameglobals[2]:i              // 1 = palace, else dungeon
 BGset2 := gameglobals[3]:i
 CHset := gameglobals[4]:i
 BGTABLE := gameglobals[0]:s             // background image set of BGset1
+
+
+//-------------------------------
+//
+//  Game globals
+//
+//-------------------------------
+// PORT: invert (upside down), weightless, gotsword etc. are flags or counters kept as in the original for now
+game[53:i 2:m]
+end
+CDLeftEj := game[0]:i
+CDRightEj := game[1]:i
+CUTTIMER := game[2]:i
+ChgKidStr := game[3]:i
+ChgOppStr := game[4]:i
+EnemyAlert := game[5]:i
+FrameCount := game[6]:i
+GuardColor := game[7]:i
+KidStrength := game[8]:i
+MaxKidStr := game[9]:i
+NextLevel := game[10]:i
+OppStrength := game[11]:i
+abovey := game[12]:i
+backtolife := game[13]:i
+behindx := game[14]:i
+blockx := game[15]:i
+bottomblock := game[16]:i
+cutorder := game[17]:i
+cutplan := game[18]:i
+cutscrn := game[19]:i
+droppedout := game[20]:i
+exitopen := game[21]:i
+framepoint := game[22]:i
+frameflags := game[23]:i
+imheight := game[24]:i
+imwidth := game[25]:i
+infrontx := game[26]:i
+jarabove := game[27]:i
+leftblock := game[28]:i
+leftej := game[29]:i
+lightning := game[30]:i
+mergetimer := game[31]:i
+msgtimer := game[32]:i
+nummob := game[33]:i
+numtrans := game[34]:i
+offguard := game[35]:i
+origstrength := game[36]:i
+redkidmeter := game[37]:i
+redoppmeter := game[38]:i
+rightblock := game[39]:i
+rightej := game[40]:i
+stunned := game[41]:i
+tempblockx := game[42]:i
+tempblocky := game[43]:i
+tempscrn := game[44]:i
+topblock := game[45]:i
+topej := game[46]:i
+waitingtojump := game[47]:i
+weightless := game[48]:i
+heroic := game[49]:i
+createshad := game[50]:i
+blackflag := game[51]:i
+invert := game[52]:i
+alertguard := game[0]:m2
+gotsword := game[1]:m2
+
+// Character as drawn (FCharX: 280-res pixels; FCharFace left)
+FCharVars[9:i 1:m]
+end
+FCharImage := FCharVars[0]:i
+FCharX := FCharVars[1]:i
+FCharY := FCharVars[2]:i
+FCharIndex := FCharVars[3]:i
+FCharCU := FCharVars[4]:i
+FCharCD := FCharVars[5]:i
+FCharCL := FCharVars[6]:i
+FCharCR := FCharVars[7]:i
+FCharTable := FCharVars[8]:i
+FCharFace := FCharVars[0]:m2
+
+// Current frame, decoded (see FRAMEDEF.S); FRAMESET is Fdef, altset1 or altset2
+Fvars[6:i 3:m 1:s]
+end
+Fimage := Fvars[0]:i
+Ftable := Fvars[1]:i
+Fsword := Fvars[2]:i
+Fdx := Fvars[3]:i
+Fdy := Fvars[4]:i
+Ffoot := Fvars[5]:i
+Fodd := Fvars[0]:m2
+Fcheck := Fvars[1]:m2
+Fthin := Fvars[2]:m2
+FRAMESET := Fvars[0]
+
+// Character image sets, chtable1-7 (the guards' and princess's by CHset)
+chtab1[]
+end
+chtab2[]
+end
+chtab3[]
+end
+chtab4.gd[]
+end
+chtab4.fat[]
+end
+chtab4.skel[]
+end
+chtab4.viz[]
+end
+chtab4.shad[]
+end
+chtab5[]
+end
+chtab6.a[]
+end
+chtab6.b[]
+end
+chtab7[]
+end
+// By table number 0-7
+chtables[8:s]
+end
+
+//-------------------------------
+//
+//  Misc. data
+//
+//-------------------------------
+floorheight := 15
+angle := 7
+thinner := 3
+UseFastlay := 0
+UseLay := 1
+UseLayrsave := 2
+TypeKid := 0
+TypeShad := 1
+TypeGd := 2
+TypeSword := 3
+TypeReflect := 4
+TypeComix := 5
 
 //-------------------------------
 //
@@ -128,32 +270,15 @@ locals = $e8
 Char ds $10
 Kid ds $10
 Shad ds $10
-FCharVars ds 12
 yellowflag ds 1
 timebomb ds 1 ;PORT: copy protection, dropped
 justblocked ds 1
 gdtimer ds 1
-framepoint ds 2 ;PORT: pointer into Fdef -> frame number i
-Fimage ds 1 ;PORT: decoded frame fields (see FRAMEDEF.S)
-Fdx ds 1
-Fdy ds 1
-Fcheck ds 1
-exitopen ds 1
 collX ds 1
-lightning ds 1
 lightcolor ds 1
-offguard ds 1
 blockid ds 1
-blockx ds 1
 blocky ds 1
-infrontx ds 1
-behindx ds 1
-abovey ds 1
-tempblockx ds 1
-tempblocky ds 1
-tempscrn ds 1
 tempid ds 1
-numtrans ds 1
 tempnt ds 1
 redrawflg ds 1
 xdiff ds 2 ;PORT: 16-bit signed -> i
@@ -161,15 +286,10 @@ ydiff ds 2 ;PORT: 16-bit signed -> i
 xdir ds 1
 ydir ds 1
 RNDseed ds 1 ;PORT: RND is seed*5+23 mod 256, an LCG on bytes: m256 is its algebra
-invert ds 1 ;PORT: upside-down (potion) m2
 PlayCount ds 1
 refract ds 1
-backtolife ds 1
-cutplan ds 1
 lastcmd ds 1
 distfallen ds 1
-cutscrn ds 1
-waitingtojump ds 1
 trigppabove ds 1
 direcpp ds 1
 blockaddr ds 2 ;PORT: pointer into blueprint -> index i
@@ -180,56 +300,27 @@ mirrx ds 1
 dmirr ds 1
 barrdist ds 1
 barrcode ds 1
-imwidth ds 1
-imheight ds 1
 leadedge ds 1
-leftej ds 1
-rightej ds 1
-topej ds 1
-leftblock ds 1
-rightblock ds 1
-topblock ds 1
-bottomblock ds 1
-CDLeftEj ds 1
-CDRightEj ds 1
 endrange ds 1
 bufindex ds 1
 blockedge ds 1
 collideL ds 1
 collideR ds 1
-weightless ds 1
-cutorder ds 1
 AMtimer ds 1
 begrange ds 1
 scrn ds 1
 keybufptr ds 1
-OppStrength ds 1
-jarabove ds 1
-KidStrength ds 1
-ChgKidStr ds 1
-MaxKidStr ds 1
-EnemyAlert ds 1
-ChgOppStr ds 1
-heroic ds 1
 clrF ds 1
 clrB ds 1
 clrU ds 1
 clrD ds 1
 clrbtn ds 1
-Fsword ds 1
 purpleflag ds 1 ;$da PORT: copy protection, dropped
-msgtimer ds 1
 MaxOppStr ds 1
 guardprog ds 1
 ManCtrl ds 1
-mergetimer ds 1
 lastpotion ds 1
-origstrength ds 1
 jmpaddr ds 2 ;PORT: indirect target -> symbol
-alertguard ds 1
-createshad ds 1
-stunned ds 1
-droppedout ds 1
 
 *-------------------------------
 *
@@ -241,7 +332,6 @@ droppedout ds 1
 milestone ds 1
 GlassState ds 1
 redrawglass ds 1
-GuardColor ds 1
 shadowaction ds 1
 skipmessage ds 1
 savezp ds 32
@@ -254,22 +344,16 @@ redherring ds 1 ;PORT: copy protection, dropped
 MinLeft ds 1
 NextTimeMsg ds 1
 SecLeft ds 1
-FrameCount ds 2 ;PORT: 16-bit -> i
 SongCount ds 1
 PreRecPtr ds 1
-gotsword ds 1
 message ds 1
 SPEED ds 1
-nummob ds 1
 clrSEL ds 5
 clrDESEL ds 5
 vibes ds 1
 SongCue ds 1
 musicon ds 1
-redkidmeter ds 1
-NextLevel ds 1
 scrncolor ds 1
-redoppmeter ds 1
 timerequest ds 1
 
  dum $320
@@ -296,16 +380,6 @@ keybuf ds keybuflen
 *
 *-------------------------------
  dum FCharVars
-FCharImage ds 1
-FCharX ds 2 ;PORT: 16-bit X -> i
-FCharY ds 1
-FCharFace ds 1 ;PORT: m2
-FCharIndex ds 1
-FCharCU ds 1
-FCharCD ds 1
-FCharCL ds 1
-FCharCR ds 1
-FCharTable ds 1 ;PORT: table number i (or table reference)
 
  dend
 
@@ -314,25 +388,9 @@ FCharTable ds 1 ;PORT: table number i (or table reference)
 *  Misc. data
 *
 *-------------------------------
-Fcheckmark = %01000000 ;PORT: Fcheck bit 6 -> m2
-Fthinmark = %00100000 ;PORT: Fcheck bit 5 -> m2
-Ffootmark = %00011111 ;PORT: Fcheck bits 0-4 -> i
 
-floorheight = 15
-angle = 7
-VertDist = 11
 
-UseFastlay = 0
-UseLay = 1
-UseLayrsave = 2
 
-TypeKid = 0
-TypeShad = 1
-TypeGd = 2
-TypeSword = 3
-TypeReflect = 4
-TypeComix = 5
-TypeFF = $80 ;PORT: flag bit in objTYP (MOB) -> m2
 
  lst off
 */

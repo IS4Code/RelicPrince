@@ -11,7 +11,7 @@ static class Program
 {
     // Assembly order: equates first, then the modules
     static readonly string[] sources = [
-        "EQ", "GAMEEQ", "BGDATA", "TABLES", "HIRES", "GRAFIX", "FRAMEADV", "CTRLSUBS", "MISC", "MASTER", "TOPCTRL"
+        "EQ", "GAMEEQ", "BGDATA", "SEQDATA", "FRAMEDEF", "SEQTABLE", "TABLES", "HIRES", "GRAFIX", "FRAMEADV", "GAMEBG", "CTRLSUBS", "CTRL", "COLL", "SUBS", "MISC", "MASTER", "TOPCTRL"
     ];
 
     static readonly Guid GameId = new("6f0c2b1e-4b8e-4a52-9a49-3d7e3c1a2f10");
@@ -50,6 +50,11 @@ static class Program
                 ReadEmbedded($"Data/Images/IMG.BGTAB1.{set}"),
                 ReadEmbedded($"Data/Images/IMG.BGTAB2.{set}")
             );
+        }
+        // Character tables, each its own set
+        foreach(var table in new[] { "1", "2", "3", "4.FAT", "4.GD", "4.SHAD", "4.SKEL", "4.VIZ", "5", "6.A", "6.B", "7" })
+        {
+            resources[$"images/ch/{table.ToLowerInvariant()}"] = ImageDecoder.Decode(ReadEmbedded($"Data/Images/IMG.CHTAB{table}"));
         }
         var levels = new byte[15][];
         for(int level = 0; level < levels.Length; level++)
