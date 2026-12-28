@@ -1,3 +1,4 @@
+/*
 * ctrlsubs
 org = $d000
  tr on
@@ -232,91 +233,90 @@ offrt sec
  jsr GETRIGHT
  sta tempscrn
 ]rts rts
+*/
+//-------------------------------
+//
+//  Get adjacent screen numbers
+//
+//  In:  getadj.scrn = original screen #
+//  Out: getadj.scrn = adjacent screen #
+//
+//-------------------------------
+ctrlsubs.locals[2:i]
+end
+getadj.scrn := ctrlsubs.locals[0]:i
+getadj.x := ctrlsubs.locals[1]:i
 
-*-------------------------------
-*
-*  Get adjacent screen numbers
-*
-*  In:  A = original screen #
-*  Out: A = adjacent screen #
-*
-*-------------------------------
-GETLEFT
- beq ]rts
- asl
- asl
- tax
- lda MAP-4,x
-]rts rts
+GETLEFT()
+    tmp0 = getadj.scrn == 0
+    tmp0 ? :
+    getadj.x = getadj.scrn * 4
+    getadj.scrn = MAP[getadj.x + -4]:i
+    :
+end
 
-GETRIGHT
- beq ]rts
- asl
- asl
- tax
- lda MAP-3,x
- rts
+GETRIGHT()
+    tmp0 = getadj.scrn == 0
+    tmp0 ? :
+    getadj.x = getadj.scrn * 4
+    getadj.scrn = MAP[getadj.x + -3]:i
+    :
+end
 
-GETUP
- beq ]rts
- asl
- asl
- tax
- lda MAP-2,x
- rts
+GETUP()
+    tmp0 = getadj.scrn == 0
+    tmp0 ? :
+    getadj.x = getadj.scrn * 4
+    getadj.scrn = MAP[getadj.x + -2]:i
+    :
+end
 
-GETDOWN
- beq ]rts
- asl
- asl
- tax
- lda MAP-1,x
- rts
+GETDOWN()
+    tmp0 = getadj.scrn == 0
+    tmp0 ? :
+    getadj.x = getadj.scrn * 4
+    getadj.scrn = MAP[getadj.x + -1]:i
+    :
+end
 
-*-------------------------------
-*
-*  G E T   S C R E E N S
-*
-*  Get VisScrn's 8 surrounding screens from map
-*  (Store in scrnAbove, scrnBelow, etc.)
-*
-*-------------------------------
-GETSCRNS
- lda VisScrn
- jsr GETLEFT
- sta scrnLeft
+//-------------------------------
+//
+//  G E T   S C R E E N S
+//
+//  Get VisScrn's 8 surrounding screens from map
+//  (Store in scrnAbove, scrnBelow, etc.)
+//
+//-------------------------------
+GETSCRNS()
+    getadj.scrn = VisScrn
+    GETLEFT()
+    scrnLeft = getadj.scrn
+    getadj.scrn = VisScrn
+    GETRIGHT()
+    scrnRight = getadj.scrn
+    getadj.scrn = VisScrn
+    GETUP()
+    scrnAbove = getadj.scrn
+    getadj.scrn = VisScrn
+    GETDOWN()
+    scrnBelow = getadj.scrn
+    // and diagonals
+    getadj.scrn = scrnBelow
+    GETLEFT()
+    scrnBelowL = getadj.scrn
+    getadj.scrn = scrnBelow
+    GETRIGHT()
+    scrnBelowR = getadj.scrn
+    getadj.scrn = scrnAbove
+    GETLEFT()
+    scrnAboveL = getadj.scrn
+    getadj.scrn = scrnAbove
+    GETRIGHT()
+    scrnAboveR = getadj.scrn
+    :
+end
 
- lda VisScrn
- jsr GETRIGHT
- sta scrnRight
-
- lda VisScrn
- jsr GETUP
- sta scrnAbove
-
- lda VisScrn
- jsr GETDOWN
- sta scrnBelow
-
-* and diagonals
-
- lda scrnBelow
- jsr GETLEFT
- sta scrnBelowL
-
- lda scrnBelow
- jsr GETRIGHT
- sta scrnBelowR
-
- lda scrnAbove
- jsr GETLEFT
- sta scrnAboveL
-
- lda scrnAbove
- jsr GETRIGHT
- sta scrnAboveR
-]rts rts
-
+/*
 *-------------------------------
 *
 *  G E T   B A S E   X
@@ -2119,3 +2119,4 @@ UNEVENFLOOR
  ds 1
  usr $a9,19,$200,*-org
  lst off
+*/

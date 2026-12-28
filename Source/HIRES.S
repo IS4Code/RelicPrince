@@ -1,3 +1,4 @@
+/*
 * hires
 * PORT: hires byte/bit blitting, replaced by pixel operations on fractional RGBA (opacity modes, mirror, cutoffs)
 org = $ee00
@@ -45,33 +46,33 @@ peelbuf2 = $d600
 
 locals = $f0
 locals2 = $18
+*/
 
- dum locals
+// Locals of the image routines
+hires.locals[20:i 1:m]
+end
+lay.mode := hires.locals[0]:i           // and, ora, sta, eor, mask
+lay.x0 := hires.locals[1]:i             // left pixel
+lay.top := hires.locals[2]:i            // top line
+lay.hdr := hires.locals[3]:i            // image header in TABLE
+lay.width := hires.locals[4]:i          // pixels
+lay.height := hires.locals[5]:i
+lay.parity := hires.locals[6]:i         // colours by the left pixel's column parity
+lay.pixels := hires.locals[7]:i         // RGBA rows in TABLE
+lay.run := hires.locals[8]:i            // run triple (row, column, length) in TABLE
+lay.end := hires.locals[9]:i
+lay.row := hires.locals[10]:i           // span in the image
+lay.col := hires.locals[11]:i
+lay.len := hires.locals[12]:i
+lay.x := hires.locals[13]:i             // span on the screen
+lay.y := hires.locals[14]:i
+lay.s := hires.locals[15]:i             // source channel in TABLE
+lay.d := hires.locals[16]:i             // destination channel in screen
+lay.n := hires.locals[17]:i             // channels
+lay.right := hires.locals[18]:i
+lay.fill := hires.locals[0]:m2          // clear the span instead of copying it
 
-BASE ds 2
-IMSAVE ds 2
-XSAVE ds 1
-YSAVE ds 1
-WIDTH ds 1
-HEIGHT ds 1
-TOPEDGE ds 1
-OFFLEFT ds 1
-OFFRIGHT ds 1
-YREG ds 1
-CARRY ds 1
-
- dum locals2
-index
-ztemp
-AMASK ds 1
-BMASK ds 1
-VISWIDTH ds 1
-RMOST ds 1
-carryim ds 1
-imbyte ds 1
-
- dend
-
+/*
 * OPACITY codes
 
 and = 0
@@ -196,40 +197,19 @@ auxmem sta $c005 ;RAMWRT on
 *  Peel buffer stores background images sequentially, in
 *  normal image table format, & is cleared after every frame.
 *
-*-------------------------------
-*
-*  C L S
-*
-*  Clear hi-res screen to black2
-*
-*-------------------------------
-
-CLS lda PAGE ;00 = page 1; 20 = page 2
- clc
- adc #$20
- sta :loop+2
- adc #$10
- sta :smod+2
-
- lda #$80 ;black2
-
- ldx #$10
-
- ldy #0
-
-:loop sta $2000,y
-:smod sta $3000,y
- iny
- bne :loop
-
- inc :loop+2
- inc :smod+2
-
- dex
- bne :loop
-
- rts
-
+*/
+//-------------------------------
+//
+//  C L S
+//
+//  Clear screen to black
+//
+//-------------------------------
+CLS()
+    block(215040, 0, 1, copy, screen[]:f, 0.0)
+    :
+end
+/*
 *-------------------------------
 *
 *  L O - R E S   C L S
@@ -1724,251 +1704,166 @@ PEEL
 ]ramrd1 sta $c003
 
  jmp fastlaySTA
+*/
 
-*-------------------------------
-*
-*  F A S T L A Y
-*
-*  Streamlined LAY routine
-*
-*  No offset - no clipping - no mirroring - no masking -
-*  no EOR - trashes IMAGE - may crash if overtaxed -
-*  but it's fast.
-*
-*  10/3/88: OK for images to protrude PARTLY off top
-*
-*-------------------------------
-FASTLAY
- sta $c004 ;RAMWRT main
-]ramrd2 sta $c003 ;RAMRD aux
+//-------------------------------
+//
+//  F A S T L A Y
+//
+//  No offset - no mirroring; clipped like the rest
+//
+//  In: XCO, YCO, IMAGE, TABLE, OPACITY
+//
+//-------------------------------
+FASTLAY()
+    lay.mode = OPACITY
+    lay.x0 = XCO * 7
+    : lay()
+end
 
- jsr setimage
+//-------------------------------
+//
+//  Lay image
+//
+//  PORT: an image is decoded into RGBA rows (one per column parity, since hires colours depend on it)
+//  and runs of pixels: on (ora), off (and) and on with their neighbours (mask, the original's MASKTAB);
+//  every mode is block copies or fills of spans, shaped for a native blit later
+//
+//  In: lay.mode, lay.x0, YCO, IMAGE, TABLE
+//
+//-------------------------------
+lay()
+    lay.hdr = IMAGE * 10
+    lay.width = TABLE[lay.hdr]:i
+    lay.height = TABLE[lay.hdr + 1]:i
+    // Missing image
+    tmp0 = lay.width == 0
+    tmp0 ? :
+    lay.top = YCO - lay.height
+    lay.top += 1
+    lay.parity = lay.x0 % 2
+    tmp0 = lay.parity < 0
+    tmp0 ? lay.parity += 2
+    lay.pixels = TABLE[lay.hdr + 2 + lay.parity]:i
+    lay.fill = 0
+    tmp0 = lay.mode == sta
+    tmp0 ? : lay.rows()
+    tmp0 = lay.mode == ora
+    tmp0 ? : lay.oring()
+    tmp0 = lay.mode == and
+    tmp0 ? : lay.anding()
+    tmp0 = lay.mode == mask
+    tmp0 ? : lay.masked()
+    // TODO eor
+    :
+end
 
- ldx OPACITY ;hi bit off!
- cpx #sta
- beq fastlaySTA
+// Copy the image's pixels where it is on
+lay.oring()
+    lay.run = TABLE[lay.hdr + 4]:i
+    lay.end = TABLE[lay.hdr + 5]:i * 3
+    lay.end += lay.run
+    : lay.runs()
+end
 
- lda OPCODE,x
- sta  :smod
+// Clear where the image is off
+lay.anding()
+    lay.fill = 1
+    lay.run = TABLE[lay.hdr + 6]:i
+    lay.end = TABLE[lay.hdr + 7]:i * 3
+    lay.end += lay.run
+    : lay.runs()
+end
 
- lda PAGE
- sta :smPAGE+1
+// Clear where the image or a horizontal neighbour is on
+lay.masked()
+    lay.fill = 1
+    lay.run = TABLE[lay.hdr + 8]:i
+    lay.end = TABLE[lay.hdr + 9]:i * 3
+    lay.end += lay.run
+    : lay.runs()
+end
 
- lda XCO
- sta  :smXCO+1
+lay.runs()
+    tmp0 = lay.run >= lay.end
+    tmp0 ? :
+    lay.row = TABLE[lay.run]:i
+    lay.col = TABLE[lay.run + 1]:i
+    lay.len = TABLE[lay.run + 2]:i
+    lay.span()
+    lay.run += 3
+    : lay.runs()
+end
 
- ldy #0
- lda (IMAGE),y
- sta :smWIDTH+1
+// Copy every row whole
+lay.rows()
+    lay.row = 0
+    : lay.rows.loop()
+end
 
- sec
- sbc #1
- sta :smSTART+1
+lay.rows.loop()
+    tmp0 = lay.row >= lay.height
+    tmp0 ? :
+    lay.col = 0
+    lay.len = lay.width
+    lay.span()
+    lay.row += 1
+    : lay.rows.loop()
+end
 
- lda YCO
- tax
- iny
- sbc (IMAGE),y
- bcs :ok
- lda #-1 ;limited Y-clipping
-:ok sta  :smTOP+1
+// Copy (or clear) one span, clipped to the screen
+lay.span()
+    lay.y = lay.top + lay.row
+    tmp0 = lay.y < 0
+    tmp0 ? :
+    tmp0 = lay.y >= ScrnLines
+    tmp0 ? :
+    lay.x = lay.x0 + lay.col
+    lay.s = lay.row * lay.width
+    lay.s += lay.col
+    lay.s *= 4
+    lay.s += lay.pixels
+    tmp0 = lay.x < 0
+    tmp0 ? lay.span.left()
+    lay.right = lay.x + lay.len
+    tmp0 = lay.right > ScrnPixels
+    tmp0 ? lay.len = ScrnPixels - lay.x
+    tmp0 = lay.len <= 0
+    tmp0 ? :
+    lay.d = lay.y * ScrnPixels
+    lay.d += lay.x
+    lay.d *= 4
+    lay.n = lay.len * 4
+    lay.fill ? : lay.span.fill()
+    block(lay.n, copy, screen[lay.d]:f, TABLE[lay.s]:f)
+    :
+end
 
- lda IMAGE
- clc
- adc #2
- sta IMAGE
- bcc :1
- inc IMAGE+1
-:1
+lay.span.left()
+    lay.right = lay.x * 4
+    lay.s -= lay.right
+    lay.len += lay.x
+    lay.x = 0
+    :
+end
 
-:outloop
- lda YLO,x
- clc
-:smXCO adc #0
- sta BASE
-
- lda YHI,x
-:smPAGE adc #$20
- sta BASE+1
-
-:smSTART ldy #3
-
-:inloop
-]ramrd3 sta $c003 ;RAMRD aux
-
- lda (IMAGE),y
-
- sta $c002 ;RAMRD main
-
-:smod ora (BASE),y
- sta (BASE),y
-
- dey
- bpl :inloop
-
-:smWIDTH lda #4
- adc IMAGE ;assume cc
- sta IMAGE
- bcc :2
- inc IMAGE+1
-:2
- dex
-:smTOP cpx #$ff
- bne :outloop
-
- rts
-
-*-------------------------------
-*
-*  Still more streamlined version of FASTLAY (STA only)
-*
-*-------------------------------
-fastlaySTA
- lda PAGE
- sta :smPAGE+1
-
- lda XCO
- sta  :smXCO+1
-
- ldy #0
- lda (IMAGE),y
- sta :smWIDTH+1
-
- sec
- sbc #1
- sta :smSTART+1
-
- lda YCO
- tax
- iny
- sbc (IMAGE),y
- bcs :ok
- lda #-1 ;limited Y-clipping
-:ok sta  :smTOP+1
-
- lda IMAGE
- clc
- adc #2
- sta IMAGE
- bcc :1
- inc IMAGE+1
-:1
-
-:outloop
- lda YLO,x
- clc
-:smXCO adc #0
- sta :smod+1
-
- lda YHI,x
-:smPAGE adc #$20
- sta :smod+2
-
-:smSTART ldy #3
-
-:inloop
- lda (IMAGE),y
-:smod sta $2000,y ;BASE
-
- dey
- bpl :inloop
-
-:smWIDTH lda #4
- adc IMAGE ;cc
- sta IMAGE
- bcc :2
- inc IMAGE+1
-:2
- dex
-:smTOP cpx #$ff
- bne :outloop
-
- rts
-
-*-------------------------------
-*
-*  F A S T M A S K
-*
-*-------------------------------
-FASTMASK
- sta $c004 ;RAMWRT main
-]ramrd4 sta $c003 ;RAMRD aux
-
- jsr setimage
-
- lda PAGE
- sta :smPAGE+1
-
- lda XCO
- sta  :smXCO+1
-
- ldy #0
- lda (IMAGE),y
- sta :smWIDTH+1
-
- sec
- sbc #1
- sta :smSTART+1
-
- lda YCO
- tax
- iny
- sbc (IMAGE),y
- bcs :ok
- lda #-1 ;limited Y-clipping
-:ok sta  :smTOP+1
-
- lda IMAGE
- clc
- adc #2
- sta IMAGE
- bcc :1
- inc IMAGE+1
-:1
-
-:outloop
- stx index
-
- lda YLO,x
- clc
-:smXCO adc #0
- sta BASE
-
- lda YHI,x
-:smPAGE adc #$20
- sta BASE+1
-
-:smSTART ldy #3
-
-:inloop
-]ramrd5 sta $c003 ;RAMRD aux
-
- lda (IMAGE),y
-
- sta $c002 ;RAMRD main
-
- tax
- lda MASKTAB-$80,X
-
- and (BASE),Y
- sta (BASE),y
-
- dey
- bpl :inloop
-
-:smWIDTH lda #4
- adc IMAGE ;cc
- sta IMAGE
- bcc :2
- inc IMAGE+1
-:2
- ldx index
- dex
-:smTOP cpx #$ff
- bne :outloop
-
- rts
-
+lay.span.fill()
+    block(lay.n, 0, 1, copy, screen[lay.d]:f, 0.0)
+    :
+end
+//-------------------------------
+//
+//  F A S T M A S K
+//
+//  Clear where the image or a horizontal neighbour is on
+//
+//-------------------------------
+FASTMASK()
+    lay.mode = mask
+    lay.x0 = XCO * 7
+    : lay()
+end
+/*
 *-------------------------------
 *
 *  S E T F A S T   M A I N / A U X
@@ -2129,3 +2024,4 @@ INVERTY
  ds 1
  usr $a9,1,$0000,*-org
  lst off
+*/

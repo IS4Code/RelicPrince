@@ -1,3 +1,4 @@
+/*
 * tables
 * PORT: x/7 and block tables for byte addressing; block rows (BlockTop etc.) stay
 org = $e00
@@ -29,19 +30,16 @@ BlockAy ds 5
 *-------------------------------
  org org
 *-------------------------------
-ScrnLeft = 58
-ScrnTop = 0
-ScrnBot = 191
+*/
+ScrnBot := 191
 
-VertDist = 10 ;from bottom of block to center plane
-BlockHeight = 63
-DHeight = 3 ;floorpiece thickness
+VertDist := 10                          // from bottom of block to center plane
+BlockHeight := 63
+DHeight := 3                            // floorpiece thickness
 
-Blox1 = BlockHeight
-Blox2 = 2*BlockHeight
-Blox3 = 3*BlockHeight
-Blox4 = 4*BlockHeight
+// Blox1-4 = 1-4 * BlockHeight
 
+/*
 *-------------------------------
 * ByteTable
 *
@@ -153,49 +151,34 @@ Blox4 = 4*BlockHeight
  db ]byte
 ]byte = ]byte+14
  --^
+*/
+//-------------------------------
+// BlockTop, BlockBot, FloorY, BlockAy
+//
+// Index:  Block Y (-1 to 3) + 1
 
-*-------------------------------
-* BlockTop, BlockBot, FloorY
-*
-* Index:  Block Y (-1 to 3) + 1
+// ScrnBot+1-Blox4 ... ScrnBot+1
+BlockTop[]
+    -60 3 66 129 192
+end
 
- ds BlockTop-*
+// ScrnBot-Blox3 ... ScrnBot+Blox1
+BlockBot[]
+    2 65 128 191 254
+end
 
- db ScrnBot+1-Blox4
- db ScrnBot+1-Blox3
- db ScrnBot+1-Blox2
- db ScrnBot+1-Blox1
- db ScrnBot+1
+// BlockBot-VertDist
+FloorY[]
+    -8 55 118 181 244
+end
 
-*-------------------------------
- ds BlockBot-*
-
- db ScrnBot-Blox3
- db ScrnBot-Blox2
- db ScrnBot-Blox1
- db ScrnBot
- db ScrnBot+Blox1
-
-*-------------------------------
- ds FloorY-*
-
- db ScrnBot-Blox3-VertDist
- db ScrnBot-Blox2-VertDist
- db ScrnBot-Blox1-VertDist
- db ScrnBot-VertDist
- db ScrnBot+Blox1-VertDist
-
-*-------------------------------
- ds BlockAy-*
-
- db ScrnBot-Blox3-DHeight
- db ScrnBot-Blox2-DHeight
- db ScrnBot-Blox1-DHeight
- db ScrnBot-DHeight
- db ScrnBot+Blox1-DHeight
-
-*-------------------------------
+// BlockBot-DHeight
+BlockAy[]
+    -1 62 125 188 251
+end
+/*
  lst
 eof ds 1
  usr $a9,3,$000,*-org
  lst off
+*/

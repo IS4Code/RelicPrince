@@ -1,3 +1,4 @@
+/*
 * misc
 org = $f900
 DemoDisk = 0
@@ -764,50 +765,38 @@ DOSAVEGAME
 * Write to disk
 
  jmp savegame
+*/
 
-*-------------------------------
-* alt bg & char set list
-* Level #:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14
+//-------------------------------
+// alt bg & char set list
+// Level #:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14
 
-bgset1 db 00,00,00,00,01,01,01,02,02,02,01,01,02,02,01
-bgset2 db 00,00,00,00,01,01,01,02,02,02,01,01,02,02,01
-chset db 00,00,00,01,02,02,03,02,02,02,02,02,04,05,05
+bgset1[]
+    0 0 0 0 1 1 1 2 2 2 1 1 2 2 1
+end
+bgset2[]
+    0 0 0 0 1 1 1 2 2 2 1 1 2 2 1
+end
+chset[]
+    0 0 0 1 2 2 3 2 2 2 2 2 4 5 5
+end
 
-* blueprint track & region lists (indexed by level #)
-* NOTE--make sure these match lists in DIALOGER
+// PORT: blueprint track & region lists dropped (levels come decoded)
 
-bluepTRKlst
- db 33,33,32         ;3 levels on side A
- db 33,33,32,32,31,31   ;12 levels on side B
- db 30,30,29,29,28,28
-
-bluepREGlst
- db 0,1,1
- db 0,1,0,1,0,1
- db 0,1,0,1,0,1
-
-*-------------------------------
-*
-* Load level from disk
-* In: X = level # (0-14)
-*
-*-------------------------------
-LOADLEVELX
- lda bluepTRKlst,x
- sta bluepTRK
- lda bluepREGlst,x
- sta bluepREG
-
- lda bgset1,x ;A
- pha
- lda bgset2,x ;X
- ldy chset,x ;Y
- tax
- pla
-
- jmp loadlevel ;in MASTER
-]rts rts
-
+//-------------------------------
+//
+// Load level from disk
+// In: level (0-14)
+//
+//-------------------------------
+LOADLEVELX()
+    BGset1 = bgset1[level]:i
+    BGset2 = bgset2[level]:i
+    CHset = chset[level]:i
+    // in MASTER
+    : LOADLEVEL()
+end
+/*
 *-------------------------------
 *
 * In: Kid & Shad data
@@ -1020,3 +1009,4 @@ DISPVERSION
  ds 1
  usr $a9,21,$b00,*-org
  lst off
+*/

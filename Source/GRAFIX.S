@@ -1,3 +1,4 @@
+/*
 * grafix
 CopyProtect = 1
 EditorDisk = 0
@@ -119,16 +120,13 @@ VBLvect jmp VBLANK ;changed by InitVBLANK if IIc
  lst
  put soundnames
  lst off
-*-------------------------------
- dum locals
-]temp
-]dest ds 2
-]source ds 2
-]endsourc ds 2
-index ds 1
+*/
+grafix.locals[4:i]
+end
+index := grafix.locals[0]:i
+addlist.n := grafix.locals[1]:i
 
- dend
-
+/*
 *-------------------------------
 *  Apple soft switches
 
@@ -187,73 +185,58 @@ chtablist db #>chtable1,#>chtable2,#>chtable3,#>chtable4
  db #>chtable5,#>chtable6,#>chtable7
 
 dummy db maxpeel,maxpeel
+*/
 
-*-------------------------------
-*
-*  A D D B A C K
-*
-*  Add an image to BACKGROUND image list
-*
-*  In: XCO, YCO, IMAGE (coded), OPACITY
-*
-*  IMAGE bit 7 specifies image table (0 = bgtable1,
-*  1 = bgtable2); low 6 bits = image # within table
-*
-*-------------------------------
-ADDBACK ldx bgX ;# images already in list
- inx
- cpx #maxback
- bcs :rts ;list full (shouldn't happen)
-
- lda XCO
- sta bgX,x
-
- lda YCO
- cmp #192
- bcs :rts
- sta bgY,X
-
- lda IMAGE
- sta bgIMG,X
-
- lda OPACITY
- sta bgOP,X
-
- stx bgX
-:rts
-]rts rts
-
-*-------------------------------
-*
-*  A D D F O R E
-*
-*  Add an image to FOREGROUND image list
-*
-*  In: same as ADDBACK
-*
-*-------------------------------
-ADDFORE ldx fgX
- inx
- cpx #maxfore
- bcs ]rts
-
- lda XCO
- sta fgX,X
-
- lda YCO
- cmp #192
- bcs ]rts
- sta fgY,X
-
- lda IMAGE
- sta fgIMG,X
-
- lda OPACITY
- sta fgOP,X
-
- stx fgX
-]rts rts
-
+//-------------------------------
+//
+//  A D D B A C K
+//
+//  Add an image to BACKGROUND image list
+//
+//  In: XCO, YCO, IMAGE (number in the background set), OPACITY
+//
+//-------------------------------
+ADDBACK()
+    addlist.n = bgCount + 1
+    // list full (shouldn't happen)
+    tmp0 = addlist.n >= maxback
+    tmp0 ? :
+    tmp0 = YCO < 0
+    tmp0 ? :
+    tmp0 = YCO >= ScrnLines
+    tmp0 ? :
+    bgX[bgCount]:i = XCO
+    bgY[bgCount]:i = YCO
+    bgIMG[bgCount]:i = IMAGE
+    bgOP[bgCount]:i = OPACITY
+    bgCount = addlist.n
+    :
+end
+//-------------------------------
+//
+//  A D D F O R E
+//
+//  Add an image to FOREGROUND image list
+//
+//  In: same as ADDBACK
+//
+//-------------------------------
+ADDFORE()
+    addlist.n = fgCount + 1
+    tmp0 = addlist.n >= maxfore
+    tmp0 ? :
+    tmp0 = YCO < 0
+    tmp0 ? :
+    tmp0 = YCO >= ScrnLines
+    tmp0 ? :
+    fgX[fgCount]:i = XCO
+    fgY[fgCount]:i = YCO
+    fgIMG[fgCount]:i = IMAGE
+    fgOP[fgCount]:i = OPACITY
+    fgCount = addlist.n
+    :
+end
+/*
 *-------------------------------
 *
 *  A D D M S G
@@ -471,61 +454,42 @@ ADDPEEL lda PEELIMG+1
  sta peelIMGH,x ;2-byte image address (in peel buffer)
 
 ]rts rts
+*/
 
-*-------------------------------
-*
-*  D R A W A L L
-*
-*  Draw everything in image lists
-*
-*  This is the only routine that calls HIRES routines.
-*
-*-------------------------------
-DRAWALL
- jsr DOGEN ;Do general stuff like cls
+//-------------------------------
+//
+//  D R A W A L L
+//
+//  Draw everything in image lists
+//
+//  This is the only routine that calls HIRES routines.
+//
+//-------------------------------
+DRAWALL()
+    // Do general stuff like cls
+    DOGEN()
+    // TODO SNGPEEL, ZEROPEEL, DRAWWIPE
+    // Draw background plane images
+    DRAWBACK()
+    // TODO DRAWMID
+    // Draw foreground plane images
+    DRAWFORE()
+    // TODO DRAWMSG
+    :
+end
 
- lda blackflag ;TEMP
- bne :1 ;
-
- jsr SNGPEEL ;"Peel off" characters
-;(using the peel list we
-;set up 2 frames ago)
-
-:1 jsr ZEROPEEL ;Zero just-used peel list
-
- jsr DRAWWIPE ;Draw wipes
-
- jsr DRAWBACK ;Draw background plane images
-
- jsr DRAWMID ;Draw middle plane images
-;(& save underlayers to now-clear peel list)
-
- jsr DRAWFORE ;Draw foreground plane images
-
- jmp DRAWMSG ;Draw messages
-
-*-------------------------------
-*
-*  D O  G E N
-*
-*  Do general stuff like clear screen
-*
-*-------------------------------
-DOGEN
- lda genCLS
- beq :1
- jsr cls
-
-* purple copy-protection
-
-:1 ldx BGset1
- cpx #1
- bne ]rts
- lda #0
- sta dummy-1,x
-
-]rts rts
-
+//-------------------------------
+//
+//  D O  G E N
+//
+//  Do general stuff like clear screen
+//
+//-------------------------------
+DOGEN()
+    genCLS ? CLS()
+    :
+end
+/*
 *-------------------------------
 *
 *  D R A W W I P E
@@ -560,77 +524,71 @@ DRAWWIPE
  bcc :loop
  beq :loop
 ]rts rts
+*/
 
-*-------------------------------
-*
-*  D R A W B A C K
-*
-*  Draw b.g. list (using fastlay)
-*
-*-------------------------------
-DRAWBACK lda bgX ;# of images in list
- beq ]rts
+//-------------------------------
+//
+//  D R A W B A C K
+//
+//  Draw b.g. list (using fastlay)
+//
+//-------------------------------
+DRAWBACK()
+    index = 0
+    : DRAWBACK.loop()
+end
 
- ldx #1
-:loop stx index
+DRAWBACK.loop()
+    tmp0 = index >= bgCount
+    tmp0 ? :
+    IMAGE = bgIMG[index]:i
+    setbgimg()
+    XCO = bgX[index]:i
+    YCO = bgY[index]:i
+    OPACITY = bgOP[index]:i
+    FASTLAY()
+    index += 1
+    : DRAWBACK.loop()
+end
 
- lda bgIMG,x
- sta IMAGE ;coded image #
- jsr setbgimg ;extract TABLE, BANK, IMAGE
+//-------------------------------
+//
+//  D R A W F O R E
+//
+//  Draw foreground list (using fastmask/fastlay)
+//
+//-------------------------------
+DRAWFORE()
+    index = 0
+    : DRAWFORE.loop()
+end
 
- lda bgX,x
- sta XCO
- lda bgY,X
- sta YCO
- lda bgOP,x
- sta OPACITY
- jsr fastlay
+DRAWFORE.loop()
+    tmp0 = index >= fgCount
+    tmp0 ? :
+    IMAGE = fgIMG[index]:i
+    setbgimg()
+    XCO = fgX[index]:i
+    YCO = fgY[index]:i
+    // opacity
+    tmp0 = fgOP[index]:i == mask
+    tmp0 ? DRAWFORE.domask()
+    tmp0 = fgOP[index]:i != mask
+    tmp0 ? DRAWFORE.dolay()
+    index += 1
+    : DRAWFORE.loop()
+end
 
- ldx index
- inx
- cpx bgX
- bcc :loop
- beq :loop
-]rts rts
+DRAWFORE.domask()
+    : FASTMASK()
+end
 
-*-------------------------------
-*
-*  D R A W F O R E
-*
-*  Draw foreground list (using fastmask/fastlay)
-*
-*-------------------------------
-DRAWFORE lda fgX
- beq ]rts
-
- ldx #1
-:loop stx index
-
- lda fgIMG,x
- sta IMAGE
- jsr setbgimg
-
- lda fgX,x
- sta XCO
- lda fgY,x
- sta YCO
-
- lda fgOP,x ;opacity
- cmp #mask
- bne :1
- jsr fastmask
- jmp :cont
-
-:1 sta OPACITY ;fastlay for everything else
- jsr fastlay
-
-:cont ldx index
- inx
- cpx fgX
- bcc :loop
- beq :loop
-]rts rts
-
+// fastlay for everything else
+DRAWFORE.dolay()
+    OPACITY = fgOP[index]:i
+    : FASTLAY()
+end
+/*
 *-------------------------------
 *
 *  S N G   P E E L
@@ -806,41 +764,20 @@ DRAWMSG
  bcc :loop
  beq :loop
 ]rts rts
+*/
 
-*-------------------------------
-*
-*  S E T   B  G   I M A G E
-*
-*  In: IMAGE = coded image #
-*  Out: BANK, TABLE, IMAGE set for hires call
-*
-*  Protect A,X
-*
-*-------------------------------
-setbgimg
- tay
-
- lda #3 ;auxmem
- sta BANK
-
- lda #0
- sta TABLE
-
- lda IMAGE ;Bit 7: 0 = bgtable1, 1 = bgtable2
- bpl :bg1
-
- and #$7f
- sta IMAGE
-
- lda #>bgtable2
- bne :ok
-
-:bg1 lda #>bgtable1
-:ok sta TABLE+1
-
- tya
- rts
-
+//-------------------------------
+//
+//  S E T   B G   I M A G E
+//
+//  Out: TABLE = background image set
+//
+//-------------------------------
+setbgimg()
+    TABLE:s = BGTABLE
+    :
+end
+/*
 *-------------------------------
 *
 *  S E T   C H A R   I M A G E
@@ -958,24 +895,24 @@ CVTX
  bne :negative
  beq :ok
 ]rts rts
+*/
 
-*-------------------------------
-*
-*  Z E R O L I S T S
-*
-*  Zero image lists (except peel lists)
-*
-*-------------------------------
-ZEROLSTS lda #0
- sta genCLS
- sta wipeX
- sta bgX
- sta midX
- sta objX
- sta fgX
- sta msgX
- rts
-
+//-------------------------------
+//
+//  Zero image lists (except peel lists)
+//
+//-------------------------------
+ZEROLSTS()
+    genCLS = 0
+    wipeCount = 0
+    bgCount = 0
+    midCount = 0
+    objCount = 0
+    fgCount = 0
+    msgCount = 0
+    :
+end
+/*
 *-------------------------------
 *
 *  Zero both peel lists
@@ -1739,64 +1676,34 @@ RELOADBINFO
 *
 *-------------------------------
 GR jmp gtone ;temp!
+*/
 
-*-------------------------------
-* The following routines properly belong to FRAMEADV
-* but have been moved here for lack of space
-*-------------------------------
-*
-*  C A L C   B L U E
-*
-*  Given:  screen #, 1-24 (in acc)
-*  Return: start of BLUETYPE table (in BlueType)
-*          start of BLUESPEC table (in BlueSpec)
-*
-*  If A = 0...
-*    In game: returns garbage
-*    In builder: returns menu data
-*
-*-------------------------------
-CALCBLUE
- cmp #0
- beq calcmenu
+//-------------------------------
+// The following routines properly belong to FRAMEADV
+// but have been moved here for lack of space
+//-------------------------------
+//
+//  C A L C   B L U E
+//
+//  Given:  CALCBLUE.scrn, 1-24
+//  Return: blue, index of the screen's first block in BLUETYPE and BLUESPEC
+//
+//  If 0...
+//    In game: returns garbage (blue unchanged)
+//    In builder: returns menu data (PORT: editor dropped)
+//
+//-------------------------------
+CALCBLUE.scrn := grafix.locals[2]:i
 
- sec
- sbc #1 ;reduce to 0-23
- asl
- tax ;x2
+CALCBLUE()
+    tmp0 = CALCBLUE.scrn == 0
+    tmp0 ? :
+    blue = CALCBLUE.scrn - 1
+    blue *= 30
+    :
+end
 
- lda Mult30,x
- clc
- adc #blueprnt
- sta BlueType
-
- lda Mult30+1,x
- adc #>blueprnt
- sta BlueType+1
-
- lda BlueType
- clc
- adc #24*30
- sta BlueSpec
-
- lda BlueType+1
- adc #>24*30
- sta BlueSpec+1
-
-]rts rts
-
-calcmenu
- lda #menutype
- sta BlueType
- lda #>menutype
- sta BlueType+1
-
- lda #menuspec
- sta BlueSpec
- lda #>menuspec
- sta BlueSpec+1
- rts
-
+/*
 *-------------------------------
 *
 *  Z E R O   R E D
@@ -2132,3 +2039,4 @@ setparam
 eof ds 1
  usr $a9,4,$0000,*-org
  lst off
+*/

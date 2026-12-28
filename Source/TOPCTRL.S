@@ -1,4 +1,68 @@
-* topctrl
+// topctrl
+
+//-------------------------------
+//
+//  PORT: temporary entry point until the game's start is ported:
+//  shows level 1, the arrow keys move between screens
+//
+//-------------------------------
+main.state[1:i 4:m]
+end
+main.next := main.state[0]:i
+main.held := &main.state[]:m2           // arrow keys in the last frame
+
+main()
+    env.video(12, 280, 192, 4, 3)
+    bind(screen, $r:/dev/screen)
+    bind(kbd, $r:/dev/kbd)
+    bind(levels.bluetype, $r:levels/bluetype)
+    bind(levels.bluespec, $r:levels/bluespec)
+    bind(levels.bluepotion, $r:levels/bluepotion)
+    bind(levels.linkloc, $r:levels/linkloc)
+    bind(levels.linkscrn, $r:levels/linkscrn)
+    bind(levels.linkmap, $r:levels/linkmap)
+    bind(levels.map, $r:levels/map)
+    bind(levels.info, $r:levels/info)
+    bind(levels.gdstart, $r:levels/gdstart)
+    bind(bgtable.dun, $r:images/bg/dun)
+    bind(bgtable.pal, $r:images/bg/pal)
+    level = 1
+    LOADLEVELX()
+    VisScrn = KidStartScrn
+    : main.cut()
+end
+
+main.cut()
+    SCRNUM = VisScrn
+    GETSCRNS()
+    ZEROLSTS()
+    SURE()
+    DRAWALL()
+    : main.loop()
+end
+
+main.loop()
+    env.update()
+    // Right, left, down, up, once per press
+    main.next = 0
+    tmp0 = kbd[79]:m2 > main.held[0]
+    tmp0 ? main.next = scrnRight
+    tmp0 = kbd[80]:m2 > main.held[1]
+    tmp0 ? main.next = scrnLeft
+    tmp0 = kbd[81]:m2 > main.held[2]
+    tmp0 ? main.next = scrnBelow
+    tmp0 = kbd[82]:m2 > main.held[3]
+    tmp0 ? main.next = scrnAbove
+    main.held[0] = kbd[79]:m2
+    main.held[1] = kbd[80]:m2
+    main.held[2] = kbd[81]:m2
+    main.held[3] = kbd[82]:m2
+    tmp0 = main.next == 0
+    tmp0 ? : main.loop()
+    VisScrn = main.next
+    : main.cut()
+end
+/*
 org = $2000
 EditorDisk = 0
 FinalDisk = 1
@@ -1739,3 +1803,4 @@ develpatch
  ds 1
  usr $a9,4,$a00,*-org
  lst off
+*/

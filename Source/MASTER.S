@@ -1,3 +1,4 @@
+/*
 * master 3.5
 * PORT: disk loading, drive control and copy protection dropped; levels and images bound from decoded resources
 DemoDisk = 0
@@ -450,37 +451,42 @@ LOADALTSET
  jsr rdch4
 
  jmp driveoff
+*/
 
-*-------------------------------
-*
-* L O A D   L E V E L
-*
-* In: bluepTRK, bluepREG
-*       TRK = track # (1-33)
-*       REG = region on track (0-1)
-*     A = BGset1; X = BGset2; Y = CHset4
-*
-* Load level into "working blueprint" buffer in auxmem;
-* game code will make a "backup copy" into aux l.c.
-* (which we can't reach from here).
-*
-* If bg & char sets in memory aren't right, load them in
-*
-*-------------------------------
-LOADLEVEL
- sta newBGset1
- stx newBGset2
- sty newCHset
-
- jsr driveon
-
- jsr rdbluep ;blueprint
- jsr rdbg1 ;bg set 1
- jsr rdbg2 ;bg set 2
- jsr rdch4 ;char set 4
-
- jsr vidstuff
-
+//-------------------------------
+//
+// L O A D   L E V E L
+//
+// In: level; BGset1
+//
+// Load level into "working blueprint" buffer
+// (PORT: from the decoded levels, which also serve as the original's backup copy,
+// so a level reset is the same copy)
+//
+//-------------------------------
+LOADLEVEL()
+    block(720, copy, BLUETYPE[]:i, levels.bluetype[level * 720]:i)
+    block(720, copy, BLUETYPE[]:m2, levels.bluetype[level * 720]:m2)
+    block(720, copy, BLUESPEC[]:i, levels.bluespec[level * 720]:i)
+    block(720, copy, BLUESPEC[]:m2, levels.bluespec[level * 720]:m2)
+    block(720, copy, BLUEPOTION[]:i, levels.bluepotion[level * 720]:i)
+    block(256, copy, LINKLOC[]:i, levels.linkloc[level * 256]:i)
+    block(256, copy, LINKLOC[]:m2, levels.linkloc[level * 256]:m2)
+    block(256, copy, LINKSCRN[]:i, levels.linkscrn[level * 256]:i)
+    block(256, copy, LINKMAP[]:i, levels.linkmap[level * 256]:i)
+    block(256, copy, LINKMAP[]:m2, levels.linkmap[level * 256]:m2)
+    block(96, copy, MAP[]:i, levels.map[level * 96]:i)
+    block(4, copy, INFO[]:i, levels.info[level * 4]:i)
+    INFO[0]:m2 = levels.info[level]:m2
+    block(96, copy, GDSTART[]:i, levels.gdstart[level * 96]:i)
+    block(24, copy, GDSTART[]:m2, levels.gdstart[level * 24]:m2)
+    // bg set (PORT: both sets stay bound)
+    BGTABLE = bgtable.dun
+    tmp0 = BGset1 == 1
+    tmp0 ? BGTABLE = bgtable.pal
+    :
+end
+/*
  jmp driveoff
 
 *-------------------------------
@@ -1448,3 +1454,4 @@ error
 eof ds 1
  usr $a9,1,$a80,*-org
  lst off
+*/

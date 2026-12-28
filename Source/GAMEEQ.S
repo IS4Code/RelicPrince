@@ -1,50 +1,90 @@
- tr on
- lst off
-* gameeq
-*-------------------------------
-*
-*  Equates
-*
-*-------------------------------
-* PORT: load addresses dropped
-chtable1 = $6000
-chtable2 = $8400
-chtable3 = $0800
-chtable4 = $9600
-chtable5 = $a800
-chtable6 = $6000
-chtable7 = $9f00
+// gameeq
+//-------------------------------
+//
+//  Equates
+//
+//  (Load addresses and jump tables are gone.)
+//
+//-------------------------------
 
-bgtable1 = $6000
-bgtable2 = $8400
+//-------------------------------
+//
+//  Image sets
+//
+//-------------------------------
+// Background images of both bgtables, bgtable2's image n as 128 + n
+bgtable.dun[]
+end
+bgtable.pal[]
+end
 
-topctrl = $2000
-seqtable = $2800
-seqtab = $3000
-ctrl = $3a00
-coll = $4500
-gamebg = $4c00
-auto = $5400
+//-------------------------------
+//
+//  Character data
+//
+//-------------------------------
+// PORT: 16 bytes copied whole by LoadKid/SaveKid etc.; one layout per character, fields at the original offsets
+// i: Posn 0, X 1, Y 2, BlockX 4, BlockY 5, Action 6, XVel 7, YVel 8, Seq 9, Scrn 11, Repeat 12, ID 13, Life 15 (time since death)
+// m: Face 3 (left), None 0 (the original's Face = 86), Sword 14 (drawn), Life 15 (alive)
+Char[16:i 16:m]
+end
+CharPosn := Char[0]:i                   // frame number (15 = standing)
+CharX := Char[1]:i                      // 140-wide with 58-pixel margins; PORT: check where byte wrap is relied upon
+CharY := Char[2]:i
+CharFace := Char[3]:m2                  // left
+CharNone := Char[0]:m2                  // nonexistent character (the original's CharFace = 86)
+CharBlockX := Char[4]:i                 // 0-9
+CharBlockY := Char[5]:i                 // 0-2, -1 and 3 off screen
+CharAction := Char[6]:i                 // action code (-1 dead, 0-7, see SEQTABLE.S)
+CharXVel := Char[7]:i
+CharYVel := Char[8]:i
+CharSeq := Char[9]:i                    // PORT: sequence pointer -> position in the sequence table
+CharScrn := Char[11]:i                  // 0 = none
+CharRepeat := Char[12]:i                // 0 = already tested with the foot; PORT: check values -> m2?
+CharID := Char[13]:i                    // 0 kid, 1 shadow, 2 guard/vizier, 4 skeleton, 5 princess, 6 vizier, 24 mouse
+CharSword := Char[14]:m2                // drawn (the original's 2; PORT: check other values)
+CharLife := Char[15]:i                  // time since death (0-127)
+CharAlive := Char[15]:m2                // the original's CharLife = -1
 
-mobtables = $b600
-savedgame = $b6f0
+Op[16:i 16:m]
+end
+Kid[16:i 16:m]
+end
+KidPosn := Kid[0]:i
+KidX := Kid[1]:i
+KidY := Kid[2]:i
+KidFace := Kid[3]:m2
+KidNone := Kid[0]:m2
+KidBlockX := Kid[4]:i
+KidBlockY := Kid[5]:i
+KidAction := Kid[6]:i
+KidScrn := Kid[11]:i
 
-msys = $d400
-ctrlsubs = $d000
-specialk = $d900
-textline = $dfd8
-subs = $e000
-sound = $ea00
-mover = $ee00
-misc = $f900
-debugs = $fc00
+Shad[16:i 16:m]
+end
+ShadNone := Shad[0]:m2
+ShadScrn := Shad[11]:i
 
-*-------------------------------
-*
-* PORT: the "dum <module>" blocks of ds 3 below are jump tables, dropped (calls go by name)
-*  Jump tables
-*
-*-------------------------------
+//-------------------------------
+//
+//  Game globals
+//
+//-------------------------------
+gameglobals[8:i 4:m 2:s]
+end
+VisScrn := gameglobals[0]:i
+doortop := gameglobals[1]:i             // for CROPCHAR
+BGset1 := gameglobals[2]:i              // 1 = palace, else dungeon
+BGset2 := gameglobals[3]:i
+CHset := gameglobals[4]:i
+BGTABLE := gameglobals[0]:s             // background image set of BGset1
+
+//-------------------------------
+//
+//  Not ported yet
+//
+//-------------------------------
+/*
  dum mobtables
 
 * PORT EXT: fixed list sizes (trobspace, mobspace) could become resizable
@@ -77,315 +117,6 @@ SavTimer ds 2
  ds 1
 SavNextMsg ds 1
 
- dum topctrl
-
-start ds 3
-restart ds 3
-startresume ds 3
-initsystem ds 3
- ds 3
-
-docrosscut ds 3
-goattract ds 3
-
- dum ctrl
-
-PlayerCtrl ds 3
-checkfloor ds 3
-ShadCtrl ds 3
-rereadblocks ds 3
-checkpress ds 3
-
-DoImpale ds 3
-GenCtrl ds 3
-checkimpale ds 3
-
- dum auto
-
-AutoCtrl ds 3
-checkstrike ds 3
-checkstab ds 3
-AutoPlayback ds 3
-cutcheck ds 3
-
-cutguard ds 3
-addguard ds 3
-cut ds 3
-
- dum coll
-
-checkbarr ds 3
-collisions ds 3
-getfwddist ds 3
-checkcoll ds 3
-animchar ds 3
-
-checkslice ds 3
-checkslice2 ds 3
- ds 3
-checkgate ds 3
- ds 3
-
-enemycoll ds 3
-
- dum gamebg
-
-updatemeters ds 3
-DrawKidMeter ds 3
-DrawSword ds 3
-DrawKid ds 3
-DrawShad ds 3
-
-setupflame ds 3
-continuemsg ds 3
-addcharobj ds 3
-setobjindx ds 3
-printlevel ds 3
-
-DrawOppMeter ds 3
-flipdiskmsg ds 3
-timeleftmsg ds 3
-DrawGuard ds 3
-DrawGuard2 ds 3
-
-setupflask ds 3
-setupcomix ds 3
-psetupflame ds 3
-drawpost ds 3
-drawglass ds 3
-
-initlay ds 3
-twinkle ds 3
-flow ds 3
-pmask ds 3
-yellow ds 3
-
-setrecheck0 ds 3
-recheckyel ds 3
-
- dum specialk
-
-keys ds 3
-clrjstk ds 3
-zerosound ds 3
-addsound ds 3
-facejstk ds 3
-
-SaveSelect ds 3
-LoadSelect ds 3
-SaveDesel ds 3
-LoadDesel ds 3
-initinput ds 3
-
-demokeys ds 3
-listtorches ds 3
-burn ds 3
-getminleft ds 3
-keeptime ds 3
-
-shortentime ds 3
-cuesong ds 3
- ds 3
- ds 3
- ds 3
-
-dloop ds 3
-strobe ds 3
-
- dum mover
-
-animtrans ds 3
-trigspikes ds 3
-pushpp ds 3
-breakloose1 ds 3
-breakloose ds 3
-
-animmobs ds 3
-addmobs ds 3
-closeexit ds 3
-getspikes ds 3
-shakem ds 3
-
-trigslicer ds 3
-trigtorch ds 3
-getflameframe ds 3
-smashmirror ds 3
-jamspikes ds 3
-
-trigflask ds 3
-getflaskframe ds 3
-trigsword ds 3
-jampp ds 3
-
- dum ctrlsubs
-
-getframe ds 3
-getseq ds 3
-getbasex ds 3
-getblockx ds 3
-getblockxp ds 3
-
-getblocky ds 3
-getblockej ds 3
-addcharx ds 3
-getdist ds 3
-getdist1 ds 3
-
-getabovebeh ds 3
-rdblock ds 3
-rdblock1 ds 3
-setupsword ds 3
-getscrns ds 3
-
-addguardobj ds 3
-opjumpseq ds 3
-getedges ds 3
-indexchar ds 3
-quickfg ds 3
-
-cropchar ds 3
-getleft ds 3
-getright ds 3
-getup ds 3
-getdown ds 3
-
-cmpspace ds 3
-cmpbarr ds 3
-addkidobj ds 3
-addshadobj ds 3
-addreflobj ds 3
-
-LoadKid ds 3
-LoadShad ds 3
-SaveKid ds 3
-SaveShad ds 3
-setupchar ds 3
-
-GetFrameInfo ds 3
-indexblock ds 3
-markred ds 3
-markfred ds 3
-markwipe ds 3
-
-markmove ds 3
-markfloor ds 3
-unindex ds 3
-quickfloor ds 3
-unevenfloor ds 3
-
-markhalf ds 3
-addswordobj ds 3
-getblocky1 ds 3
-checkledge ds 3
-get2infront ds 3
-
-checkspikes ds 3
-rechargemeter ds 3
-addfcharx ds 3
-facedx ds 3
-jumpseq ds 3
-
-GetBaseBlock ds 3
-LoadKidwOp ds 3
-SaveKidwOp ds 3
-getopdist ds 3
-LoadShadwOp ds 3
-
-SaveShadwOp ds 3
-boostmeter ds 3
-getunderft ds 3
-getinfront ds 3
-getbehind ds 3
-
-getabove ds 3
-getaboveinf ds 3
-cmpwall ds 3
-
- dum subs
-
-addtorches ds 3
-doflashon ds 3
-PageFlip ds 3
-demo ds 3
-showtime ds 3
-
-doflashoff ds 3
-lrclse ds 3
- ds 3
- ds 3
- ds 3
-
-addslicers ds 3
-pause ds 3
- ds 3
-deadenemy ds 3
-playcut ds 3
-
-addlowersound ds 3
-RemoveObj ds 3
-addfall ds 3
-setinitials ds 3
-startkid ds 3
-
-startkid1 ds 3
-gravity ds 3
-initialguards ds 3
-mirappear ds 3
-crumble ds 3
-
- dum sound
-
-playback ds 3
-
-* PORT: Music System II, not in the source; music sets decoded in C# instead
- dum msys
-
-_minit ds 3
-_mplay ds 3
-
- dum seqtable
-
-Fdef ds 1200 ;PORT: 5-byte frames split in C# (see FRAMEDEF.S)
-altset1 ds 200
-altset2 ds 450
-swordtab ds 192
-
- dum misc
-
-VanishChar ds 3
-movemusic ds 3
-moveauxlc ds 3
-firstguard ds 3
-markmeters ds 3
-
-potioneffect ds 3
-mouserescue ds 3
-StabChar ds 3
-unholy ds 3
-reflection ds 3
-
-MarkKidMeter ds 3
-MarkOppMeter ds 3
-bonesrise ds 3
-decstr ds 3
-DoSaveGame ds 3
-
-LoadLevelX ds 3
-checkalert ds 3
-dispversion ds 3
-
- dum debugs
-
-showpage ds 3
-debugkeys ds 3
- ds 3
-titlescreen ds 3
-
-*-------------------------------
-*
-*  Zero page
-*
-*-------------------------------
 locals = $e8
 
 *-------------------------------
@@ -472,7 +203,6 @@ AMtimer ds 1
 begrange ds 1
 scrn ds 1
 keybufptr ds 1
-VisScrn ds 1
 OppStrength ds 1
 jarabove ds 1
 KidStrength ds 1
@@ -511,7 +241,6 @@ droppedout ds 1
 milestone ds 1
 GlassState ds 1
 redrawglass ds 1
-doortop ds 1
 GuardColor ds 1
 shadowaction ds 1
 skipmessage ds 1
@@ -525,9 +254,6 @@ redherring ds 1 ;PORT: copy protection, dropped
 MinLeft ds 1
 NextTimeMsg ds 1
 SecLeft ds 1
-BGset1 ds 1
-BGset2 ds 1
-CHset ds 1
 FrameCount ds 2 ;PORT: 16-bit -> i
 SongCount ds 1
 PreRecPtr ds 1
@@ -569,75 +295,6 @@ keybuf ds keybuflen
 *  Character data
 *
 *-------------------------------
- dum Char
-CharPosn ds 1 ;PORT: frame number i (15 = standing)
-CharX ds 1 ;PORT: i, 140-wide with 58-pixel margins; check where byte wrap is relied upon
-CharY ds 1 ;PORT: i
-CharFace ds 1 ;PORT: m2 left (-1) / right (0); 86 = no character -> separate m2 (exists)
-CharBlockX ds 1 ;PORT: i (0-9)
-CharBlockY ds 1 ;PORT: i (0-2, -1 and 3 off screen)
-CharAction ds 1 ;PORT: action code i (-1 dead, 0-7, see SEQTABLE.S)
-CharXVel ds 1 ;PORT: signed i
-CharYVel ds 1 ;PORT: signed i
-CharSeq ds 2 ;PORT: 16-bit sequence pointer -> i (position in the sequence table)
-CharScrn ds 1 ;PORT: screen i, 0 = none
-CharRepeat ds 1 ;PORT: 0 = already tested with the foot; check values -> m2?
-CharID ds 1 ;PORT: character id i (0 kid, 1 shadow, 2 guard/vizier, 4 skeleton, 5 princess, 6 vizier, 24 mouse)
-CharSword ds 1 ;PORT: 0 sheathed / 2 drawn -> m2 (check other values)
-CharLife ds 1 ;PORT: -1 alive / 0-127 dead -> m2 alive + i time since death
-
-* PORT: Op, Kid, Shad: same layout and splits as Char
- dum Op
-OpPosn ds 1
-OpX ds 1
-OpY ds 1
-OpFace ds 1
-OpBlockX ds 1
-OpBlockY ds 1
-OpAction ds 1
-OpXVel ds 1
-OpYVel ds 1
-OpSeq ds 2
-OpScrn ds 1
-OpRepeat ds 1
-OpID ds 1
-OpSword ds 1
-OpLife ds 1
-
- dum Kid
-KidPosn ds 1
-KidX ds 1
-KidY ds 1
-KidFace ds 1
-KidBlockX ds 1
-KidBlockY ds 1
-KidAction ds 1
-KidXVel ds 1
-KidYVel ds 1
-KidSeq ds 2
-KidScrn ds 1
-KidRepeat ds 1
-KidID ds 1
-KidSword ds 1
-KidLife ds 1
-
- dum Shad
-ShadPosn ds 1
-ShadX ds 1
-ShadY ds 1
-ShadFace ds 1
-ShadBlockX ds 1
-ShadBlockY ds 1
-ShadAction ds 1
-ShadXVel ds 1
-ShadYVel ds 1
-ShadSeq ds 2
-ShadScrn ds 1
-ShadRepeat ds 1
-ShadID ds 1
-ShadSword ds 1
-ShadLife ds 1
-
  dum FCharVars
 FCharImage ds 1
 FCharX ds 2 ;PORT: 16-bit X -> i
@@ -678,3 +335,4 @@ TypeComix = 5
 TypeFF = $80 ;PORT: flag bit in objTYP (MOB) -> m2
 
  lst off
+*/
