@@ -476,7 +476,7 @@ LOADLEVEL()
     block(256, copy, LINKMAP[]:i, levels.linkmap[level * 256]:i)
     block(256, copy, LINKMAP[]:m2, levels.linkmap[level * 256]:m2)
     block(96, copy, MAP[]:i, levels.map[level * 96]:i)
-    block(4, copy, INFO[]:i, levels.info[level * 4]:i)
+    block(5, copy, INFO[]:i, levels.info[level * 5]:i)
     INFO[0]:m2 = levels.info[level]:m2
     block(96, copy, GDSTART[]:i, levels.gdstart[level * 96]:i)
     block(24, copy, GDSTART[]:m2, levels.gdstart[level * 24]:m2)

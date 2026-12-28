@@ -146,21 +146,27 @@ pmaski hex 2c,22
 starimage = $41
 startable = 0 ;chtable1
 
-*-------------------------------
-* Torch animation frames
-*               0  1  2  3  4  5  6  7  8  9 10 11
-*              12 13 14 15 16 17
-
-torchflame hex 52,53,54,55,56,61,62,63,64,52,54,56
- hex 63,61,55,53,64,62
+*/
+//-------------------------------
+// Torch animation frames (bgtable1 images)
+//               0  1  2  3  4  5  6  7  8  9 10 11
+//              12 13 14 15 16 17
+torchflame[]
+    82 83 84 85 86 97 98 99 100 82 84 86
+    99 97 85 83 100 98
+end
+/*
 
 ptorchflame db 1,2,3,4,5,6,7,8,9,3,5,7,1,4,9,2,8,6
 
-*-------------------------------
-* Bubbling flask frames
-*               0  1  2  3  4  5  6  7  8  9 10 11
-
-bubble hex b2,af,b0,b1,b0,af,b1,b0,af
+*/
+//-------------------------------
+// Bubbling flask frames (bgtable2 images, numbered after bgtable1's 128)
+//               0  1  2  3  4  5  6  7  8
+bubble[]
+    178 175 176 177 176 175 177 176 175
+end
+/*
 
 *-------------------------------
 * Message data: YCO, XCO, OFFSET, IMAGE
@@ -647,103 +653,83 @@ DRAWOPPMETER
  ldx xsave
  jmp :drawimg
 
-*-------------------------------
-*
-* Set up to draw bubbling flask
-*
-* In/out: same as SETUPFLAME
-*
-*-------------------------------
-EmptyPot = 0
-RefreshPot = %00100000
-BoostPot = %01000000
-MystPot = %01100000
+*/
+//-------------------------------
+//
+// Set up to draw bubbling flask
+//
+// In: XCO = blockxco
+//     YCO = Ay
+//     setupflask.state = state (bubble frame), setupflask.potion = potion type
+//
+// Out: ready to call ADDMIDEZO
+//
+//-------------------------------
+EmptyPot := 0
+RefreshPot := 1
+BoostPot := 2
+MystPot := 3
 
-boffset = 2
+boffset := 2
 
-SETUPFLASK
- lda #boffset
- sta OFFSET
+SETUPFLASK()
+    OFFSET = boffset
+    tmp0 = setupflask.potion == EmptyPot
+    tmp0 ? : SETUPFLASK.empty()
+    // special flask (taller)
+    tmp0 = setupflask.potion == BoostPot
+    tmp0 ? : SETUPFLASK.tall()
+    tmp0 = setupflask.potion < BoostPot
+    tmp0 ? : SETUPFLASK.ok()
+    // mystery potion (blue)
+    OFFSET += 1
+    : SETUPFLASK.tall()
+end
 
- txa
- and #%11100000 ;PORT: potion type field of BlueSpec
- cmp #EmptyPot
- beq :0
- cmp #BoostPot
- beq :tall ;special flask (taller)
- bcc :cont
+// empty flask doesn't bubble
+SETUPFLASK.empty()
+    setupflask.state = 0
+    : SETUPFLASK.ok()
+end
 
- inc OFFSET ;mystery potion (blue)
+SETUPFLASK.tall()
+    YCO -= 4
+    : SETUPFLASK.ok()
+end
 
-:tall lda YCO
- sec
- sbc #4
- sta YCO
+SETUPFLASK.ok()
+    tmp0 = setupflask.state > bubbLast
+    tmp0 ? setupflask.state = 0
+    IMAGE = bubble[setupflask.state]:i
+    XCO += 2
+    YCO -= 14
+    OPACITY = sta
+    :
+end
 
-:cont txa
- and #%00011111
- tax
- cpx #bubbLast+1
- bcc :ok
- ldx #0
-:ok lda bubble,x
- sta IMAGE
-
- inc XCO
- inc XCO
-
- lda YCO
- sec
- sbc #14
- sta YCO
-
- lda #sta
- sta OPACITY
-
- lda #bgtable2
- sta TABLE
- lda #>bgtable2
- sta TABLE+1
-
-]rts rts
-
-:0 ldx #0
- beq :ok
-
-*-------------------------------
-*
-* Setup to draw flame
-*
-* In: XCO = blockxco
-*     YCO = Ay
-*     X   = spreced
-*
-* Out: ready to call ADDBACK (or FASTLAY)
-*
-*-------------------------------
-SETUPFLAME
- cpx #torchLast+1
- bcs ]rts
-
- lda torchflame,x
- sta IMAGE
-
- inc XCO
-
- lda YCO
- sec
- sbc #43
- sta YCO
-
- lda #sta
- sta OPACITY
-
- lda #bgtable1
- sta TABLE
- lda #>bgtable1
- sta TABLE+1
-
-]rts rts
+//-------------------------------
+//
+// Setup to draw flame
+//
+// In: XCO = blockxco
+//     YCO = Ay
+//     setupflame.x = spreced
+//
+// Out: ready to call ADDBACK (or FASTLAY)
+//      PORT: IMAGE = 0 (none) for a frame past torchLast (the original left IMAGE as it was)
+//
+//-------------------------------
+SETUPFLAME()
+    IMAGE = 0
+    tmp0 = setupflame.x > torchLast
+    tmp0 ? :
+    IMAGE = torchflame[setupflame.x]:i
+    XCO += 1
+    YCO -= 43
+    OPACITY = sta
+    :
+end
+/*
 
 *-------------------------------
 *

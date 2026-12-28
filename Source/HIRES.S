@@ -59,12 +59,12 @@ lay.width := hires.locals[4]:i          // pixels
 lay.height := hires.locals[5]:i
 lay.parity := hires.locals[6]:i         // colours by the left pixel's column parity
 lay.pixels := hires.locals[7]:i         // RGBA rows in TABLE
-lay.run := hires.locals[8]:i            // run triple (row, column, length) in TABLE
-lay.end := hires.locals[9]:i
-lay.row := hires.locals[10]:i           // span in the image
+lay.plane := hires.locals[8]:i          // and/mask plane offsets in the header
+lay.last := hires.locals[9]:i           // rows [lay.row, lay.last) and columns [lay.col, lay.col + lay.len) visible
+lay.row := hires.locals[10]:i
 lay.col := hires.locals[11]:i
 lay.len := hires.locals[12]:i
-lay.x := hires.locals[13]:i             // span on the screen
+lay.x := hires.locals[13]:i             // left visible pixel on the screen
 lay.y := hires.locals[14]:i
 lay.s := hires.locals[15]:i             // source channel in TABLE
 lay.d := hires.locals[16]:i             // destination channel in screen
@@ -78,7 +78,6 @@ lay.clipr := hires.locals[20]:i
 lay.clipt := hires.locals[21]:i
 lay.clipb := hires.locals[22]:i
 lay.bytes := hires.locals[23]:i         // width in bytes
-lay.fill := hires.locals[0]:m2          // clear the span instead of copying it
 lay.mirror := hires.locals[1]:m2
 
 /*
@@ -558,7 +557,7 @@ lay.setup()
 end
 
 lay.setup.mirror()
-    lay.hdr = IMAGE * 18
+    lay.hdr = IMAGE * 10
     lay.right = TABLE[lay.hdr]:i
     lay.x0 -= lay.right
     :
@@ -578,7 +577,7 @@ LAYRSAVE()
     lay.mirror = MIRROR
     lay.setup()
     PEELIMG = -1
-    lay.hdr = IMAGE * 18
+    lay.hdr = IMAGE * 10
     lay.width = TABLE[lay.hdr]:i
     tmp0 = lay.width == 0
     tmp0 ? :
@@ -683,14 +682,14 @@ end
 //  Lay image
 //
 //  PORT: an image is decoded into RGBA rows (per mirroring and column parity, since hires colours depend on it)
-//  and runs of pixels: on (ora), off (and) and on with their neighbours (mask, the original's MASKTAB);
-//  every mode is block copies or fills of spans, shaped for a native blit later
+//  and two planes per mirroring: and (white where on) and mask (black where on or next to on, the original's MASKTAB);
+//  each mode is one native block per row: sta copies, ora takes the max, and & mask the min with their plane
 //
 //  In: lay.mode, lay.mirror, lay.x0, lay.clip*, YCO, IMAGE, TABLE
 //
 //-------------------------------
 lay()
-    lay.hdr = IMAGE * 18
+    lay.hdr = IMAGE * 10
     lay.width = TABLE[lay.hdr]:i
     lay.height = TABLE[lay.hdr + 1]:i
     // Missing image
@@ -698,17 +697,45 @@ lay()
     tmp0 ? :
     lay.top = YCO - lay.height
     lay.top += 1
+    // Clip columns [lay.col, lay.col + lay.len) and rows [lay.row, lay.last)
+    lay.x = lay.x0
+    lay.col = 0
+    tmp0 = lay.x < lay.clipl
+    tmp0 ? lay.clip.left()
+    lay.right = lay.x0 + lay.width
+    tmp0 = lay.right > lay.clipr
+    tmp0 ? lay.right = lay.clipr
+    lay.len = lay.right - lay.x
+    tmp0 = lay.len <= 0
+    tmp0 ? :
+    lay.row = lay.clipt - lay.top
+    tmp0 = lay.row < 0
+    tmp0 ? lay.row = 0
+    lay.last = lay.clipb - lay.top
+    tmp0 = lay.last > lay.height
+    tmp0 ? lay.last = lay.height
+    tmp0 = lay.row >= lay.last
+    tmp0 ? :
+    lay.n = lay.len * 4
+    // First channel on the screen and in the image's rows
+    lay.d = lay.top + lay.row
+    lay.d *= ScrnPixels
+    lay.d += lay.x
+    lay.d *= 4
+    lay.s = lay.row * lay.width
+    lay.s += lay.col
+    lay.s *= 4
+    // channels per image row
+    lay.width *= 4
     lay.parity = lay.x0 % 2
     tmp0 = lay.parity < 0
     tmp0 ? lay.parity += 2
     lay.mirror ? lay.parity += 2
-    lay.pixels = TABLE[lay.hdr + 2 + lay.parity]:i
-    lay.run = 0
-    lay.mirror ? lay.run = 6
-    lay.run += lay.hdr
-    lay.fill = 0
+    lay.plane = 6
+    lay.mirror ? lay.plane = 8
+    lay.plane += lay.hdr
     tmp0 = lay.mode == sta
-    tmp0 ? : lay.rows()
+    tmp0 ? : lay.storing()
     tmp0 = lay.mode == ora
     tmp0 ? : lay.oring()
     tmp0 = lay.mode == and
@@ -719,98 +746,63 @@ lay()
     :
 end
 
-// Copy the image's pixels where it is on
-lay.oring()
-    lay.end = TABLE[lay.run + 7]:i * 3
-    lay.run = TABLE[lay.run + 6]:i
-    lay.end += lay.run
-    : lay.runs()
-end
-
-// Clear where the image is off
-lay.anding()
-    lay.fill = 1
-    lay.end = TABLE[lay.run + 9]:i * 3
-    lay.run = TABLE[lay.run + 8]:i
-    lay.end += lay.run
-    : lay.runs()
-end
-
-// Clear where the image or a horizontal neighbour is on
-lay.masked()
-    lay.fill = 1
-    lay.end = TABLE[lay.run + 11]:i * 3
-    lay.run = TABLE[lay.run + 10]:i
-    lay.end += lay.run
-    : lay.runs()
-end
-
-lay.runs()
-    tmp0 = lay.run >= lay.end
-    tmp0 ? :
-    lay.row = TABLE[lay.run]:i
-    lay.col = TABLE[lay.run + 1]:i
-    lay.len = TABLE[lay.run + 2]:i
-    lay.span()
-    lay.run += 3
-    : lay.runs()
-end
-
-// Copy every row whole
-lay.rows()
-    lay.row = 0
-    : lay.rows.loop()
-end
-
-lay.rows.loop()
-    tmp0 = lay.row >= lay.height
-    tmp0 ? :
-    lay.col = 0
-    lay.len = lay.width
-    lay.span()
-    lay.row += 1
-    : lay.rows.loop()
-end
-
-// Copy (or clear) one span, clipped
-lay.span()
-    lay.y = lay.top + lay.row
-    tmp0 = lay.y < lay.clipt
-    tmp0 ? :
-    tmp0 = lay.y >= lay.clipb
-    tmp0 ? :
-    lay.x = lay.x0 + lay.col
-    lay.s = lay.row * lay.width
-    lay.s += lay.col
-    lay.s *= 4
-    lay.s += lay.pixels
-    tmp0 = lay.x < lay.clipl
-    tmp0 ? lay.span.left()
-    lay.right = lay.x + lay.len
-    tmp0 = lay.right > lay.clipr
-    tmp0 ? lay.len = lay.clipr - lay.x
-    tmp0 = lay.len <= 0
-    tmp0 ? :
-    lay.d = lay.y * ScrnPixels
-    lay.d += lay.x
-    lay.d *= 4
-    lay.n = lay.len * 4
-    lay.fill ? : lay.span.fill()
-    block(lay.n, copy, screen[lay.d]:f, TABLE[lay.s]:f)
-    :
-end
-
-lay.span.left()
-    lay.right = lay.clipl - lay.x
-    lay.len -= lay.right
-    lay.right *= 4
-    lay.s += lay.right
+lay.clip.left()
+    lay.col = lay.clipl - lay.x
     lay.x = lay.clipl
     :
 end
 
-lay.span.fill()
-    block(lay.n, 0, 1, copy, screen[lay.d]:f, 0.0)
+// Copy the image's rows
+lay.storing()
+    lay.s += TABLE[lay.hdr + 2 + lay.parity]:i
+    : lay.storing.loop()
+end
+
+lay.storing.loop()
+    block(lay.n, copy, screen[lay.d]:f, TABLE[lay.s]:f)
+    lay.d += ScrnChannels
+    lay.s += lay.width
+    lay.row += 1
+    tmp0 = lay.row < lay.last
+    tmp0 ? : lay.storing.loop()
+    :
+end
+
+// Light the image's pixels (OR: brighter channels win)
+lay.oring()
+    lay.s += TABLE[lay.hdr + 2 + lay.parity]:i
+    : lay.oring.loop()
+end
+
+lay.oring.loop()
+    block(lay.n, max, screen[lay.d]:f, screen[lay.d]:f, TABLE[lay.s]:f)
+    lay.d += ScrnChannels
+    lay.s += lay.width
+    lay.row += 1
+    tmp0 = lay.row < lay.last
+    tmp0 ? : lay.oring.loop()
+    :
+end
+
+// Clear where the image is off
+lay.anding()
+    lay.s += TABLE[lay.plane]:i
+    : lay.min.loop()
+end
+
+// Clear where the image or a horizontal neighbour is on
+lay.masked()
+    lay.s += TABLE[lay.plane + 1]:i
+    : lay.min.loop()
+end
+
+lay.min.loop()
+    block(lay.n, min, screen[lay.d]:f, screen[lay.d]:f, TABLE[lay.s]:f)
+    lay.d += ScrnChannels
+    lay.s += lay.width
+    lay.row += 1
+    tmp0 = lay.row < lay.last
+    tmp0 ? : lay.min.loop()
     :
 end
 

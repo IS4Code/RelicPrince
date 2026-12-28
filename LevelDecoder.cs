@@ -36,7 +36,7 @@ static class LevelDecoder
         var linkscrn = new Section(256 * levels.Count);
         var linkmap = new Section(256 * levels.Count, 256 * levels.Count);
         var map = new Section(Screens * 4 * levels.Count);
-        var info = new Section(4 * levels.Count, levels.Count);
+        var info = new Section(5 * levels.Count, levels.Count);
         var gdstart = new Section(Screens * 4 * levels.Count, Screens * levels.Count);
 
         foreach(var level in levels)
@@ -83,9 +83,9 @@ static class LevelDecoder
                 map.Integers.Add(data[Map + i]);
             }
 
-            // KidStartScrn, KidStartBlock, SwStartScrn, SwStartBlock; KidStartFace left
+            // KidStartScrn, KidStartBlock, SwStartScrn, SwStartBlock, number of screens + 1 (SETINITIALS); KidStartFace left
             var start = data.Slice(Info + 64);
-            info.Integers.AddRange([start[0], start[1], start[4], start[5]]);
+            info.Integers.AddRange([start[0], start[1], start[4], start[5], data[Info]]);
             info.Modulars.Add(start[2] >= 0x80 ? 1 : 0);
 
             // Per screen: GdStartBlock, GdStartX, GdStartSeq (16 bits, a sequence table address for now), GdStartProg; GdStartFace left

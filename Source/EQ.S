@@ -23,6 +23,7 @@ tmp1 := tmp[1]
 screen[]
 end
 ScrnPixels := 280
+ScrnChannels := 1120                    // ScrnPixels * 4 (RGBA)
 ScrnLines := 192
 
 kbd[]
@@ -100,12 +101,13 @@ end
 //  Blueprint info
 //
 //-------------------------------
-INFO[4:i 1:m]
+INFO[5:i 1:m]
 end
 KidStartScrn := INFO[0]:i
 KidStartBlock := INFO[1]:i
 SwStartScrn := INFO[2]:i
 SwStartBlock := INFO[3]:i
+InfoScreens := INFO[4]:i                // number of screens + 1 (the original's INFO byte 0)
 KidStartFace := INFO[0]:m2              // left
 
 // PORT EXT: one guard per screen; a resizable list per screen would allow more

@@ -1441,42 +1441,55 @@ REMOVEOBJ()
 end
 /*
 
-*-------------------------------
-*
-*  S E T  I N I T I A L S
-*
-*  Set initial states of gadgets
-*
-*-------------------------------
-SETINITIALS
- lda INFO ;number of screens +1
- sec
- sbc #1
- sta SCRNUM
-
-:loop jsr DoScrn ;for every screen
-
- dec SCRNUM
- bne :loop
- rts
-
-*-------------------------------
-DoScrn
- lda SCRNUM
- jsr calcblue
-
- ldy #29
-
-:loop jsr getinitobj
- bcc :skip
- sta (BlueSpec),y
-
-:skip dey
- bpl :loop
-
- rts
-
 */
+//-------------------------------
+//
+//  S E T  I N I T I A L S
+//
+//  Set initial states of gadgets
+//
+//-------------------------------
+SETINITIALS()
+    // number of screens +1
+    SCRNUM = InfoScreens - 1
+    : SETINITIALS.loop()
+end
+
+// for every screen
+SETINITIALS.loop()
+    DoScrn()
+    SCRNUM -= 1
+    tmp0 = SCRNUM != 0
+    tmp0 ? : SETINITIALS.loop()
+    :
+end
+
+//-------------------------------
+DoScrn()
+    CALCBLUE.scrn = SCRNUM
+    CALCBLUE()
+    getinitobj.y = 29
+    : DoScrn.loop()
+end
+
+DoScrn.loop()
+    GETINITOBJ()
+    getinitobj.ok ? DoScrn.store()
+    getinitobj.y -= 1
+    tmp0 = getinitobj.y >= 0
+    tmp0 ? : DoScrn.loop()
+    :
+end
+
+// PORT: the whole byte was written, so the split flag clears too; a flask also gets its potion type
+DoScrn.store()
+    BLUESPEC[blue + getinitobj.y]:i = getinitobj.state
+    BLUESPEC[blue + getinitobj.y]:m2 = 0
+    tmp0 = getinitobj.id == flask
+    tmp0 ? BLUEPOTION[blue + getinitobj.y]:i = getinitobj.potion
+    :
+end
+
 //-------------------------------
 //
 //  S T A R T   K I D

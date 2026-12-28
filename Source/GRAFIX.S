@@ -717,7 +717,7 @@ end
 //-------------------------------
 DIMCHAR()
     TABLE:s = chtables[dimchar.table]:s
-    dimchar.width = dimchar.image * 18
+    dimchar.width = dimchar.image * 10
     dimchar.height = TABLE[dimchar.width + 1]:i
     dimchar.width = TABLE[dimchar.width]:i / 7
     :

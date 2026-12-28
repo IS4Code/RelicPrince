@@ -6,15 +6,15 @@ using RelicEngine;
 namespace PrinceOfPersia;
 
 /// <summary>
-/// Decodes Apple II hires image tables into RGBA pixels and run lists.
+/// Decodes Apple II hires image tables into RGBA pixels and masks.
 /// </summary>
 static class ImageDecoder
 {
     // Header fields per image number
-    public const int HeaderSize = 18;
+    public const int HeaderSize = 10;
     // Width (pixels), height, RGBA rows for normal even, normal odd, mirrored even, mirrored odd left columns,
-    // then (start, count) of the on, off and mask runs, normal, then mirrored
-    // Runs are (row, column, length) triples, rows from the top
+    // then the and and mask planes, normal, then mirrored (rows from the top)
+    // And plane: white where on; mask plane: black where on or next to on (MASKTAB), white elsewhere
 
     // Colours by palette bit and column parity
     static readonly byte[][] colours = [
@@ -106,39 +106,28 @@ static class ImageDecoder
                     }
                 }
             }
-            int runs = header + 6 + mirror * 6;
-            AddRuns(integers, runs, height, w, On);
-            AddRuns(integers, runs + 2, height, w, (y, x) => !On(y, x));
-            // Pixels on and their horizontal neighbours (MASKTAB)
-            AddRuns(integers, runs + 4, height, w, (y, x) => On(y, x) || (x > 0 && On(y, x - 1)) || (x + 1 < w && On(y, x + 1)));
+            integers[header + 6 + mirror * 2] = pixels.Count;
+            AddPlane(pixels, height, w, On);
+            // Pixels on and their horizontal neighbours
+            integers[header + 7 + mirror * 2] = pixels.Count;
+            AddPlane(pixels, height, w, (y, x) => !(On(y, x) || (x > 0 && On(y, x - 1)) || (x + 1 < w && On(y, x + 1))));
         }
     }
 
-    static void AddRuns(List<BigInteger> integers, int field, int height, int width, Func<int, int, bool> included)
+    // White where included, black elsewhere
+    static void AddPlane(List<Fractional> pixels, int height, int width, Func<int, int, bool> white)
     {
-        int start = integers.Count;
         for(int y = 0; y < height; y++)
         {
-            int x = 0;
-            while(x < width)
+            for(int x = 0; x < width; x++)
             {
-                if(!included(y, x))
-                {
-                    x++;
-                    continue;
-                }
-                int begin = x;
-                while(x < width && included(y, x))
-                {
-                    x++;
-                }
-                integers.Add(y);
-                integers.Add(begin);
-                integers.Add(x - begin);
+                var value = white(y, x) ? Fractional.MaxValue : default;
+                pixels.Add(value);
+                pixels.Add(value);
+                pixels.Add(value);
+                pixels.Add(value);
             }
         }
-        integers[field] = start;
-        integers[field + 1] = (integers.Count - start) / 3;
     }
 
     static Fractional ToFractional(byte value)

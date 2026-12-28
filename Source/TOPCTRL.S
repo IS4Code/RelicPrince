@@ -312,7 +312,9 @@ initgame
 RESTART()
     // load blueprint & image sets
     LOADLEVELX()
-    // TODO setinitials, initialguards (set initial states as specified in blueprint)
+    // set initial states as specified in blueprint
+    SETINITIALS()
+    // TODO initialguards
     // Zero a lot of vars & tables
     VisScrn = 0
     exitopen = 0

@@ -6,7 +6,7 @@ initsettings[]
     188 0                               // gmaxval, gminval
 end
 
-frameadv.locals[29:i 9:m]
+frameadv.locals[35:i 10:m]
 end
 drawobjx.x := frameadv.locals[24]:i
 metbufs.y := frameadv.locals[25]:i
@@ -44,6 +44,14 @@ checkc.visible := frameadv.locals[2]:m2
 frameadv.y := frameadv.locals[22]:i
 frameadv.t := frameadv.locals[23]:i
 drawd.drawn := frameadv.locals[3]:m2
+setupflame.x := frameadv.locals[28]:i   // SETUPFLAME's flame frame (gamebg, assembled later)
+setupflask.state := frameadv.locals[29]:i       // SETUPFLASK's bubble frame and potion type (gamebg)
+setupflask.potion := frameadv.locals[30]:i
+getinitobj.y := frameadv.locals[31]:i   // block in the screen at blue
+getinitobj.id := frameadv.locals[32]:i
+getinitobj.state := frameadv.locals[33]:i       // initial BLUESPEC
+getinitobj.potion := frameadv.locals[34]:i      // and BLUEPOTION of a flask
+getinitobj.ok := frameadv.locals[9]:m2  // it matters (the original's carry)
 
 SURE.save[2:i]
 end
@@ -1310,16 +1318,32 @@ end
 //  Draw torch B (flame)
 //-------------------------------
 drawtorchb()
-    // TODO flame (setupflame in GAMEBG)
-    :
+    // no flame on leftmost torch
+    tmp0 = blockxco == 0
+    tmp0 ? :
+    XCO = blockxco
+    YCO = Ay
+    setupflame.x = spreced
+    // in gamebg
+    SETUPFLAME()
+    tmp0 = IMAGE == 0
+    tmp0 ? :
+    : ADDBACK()
 end
 
 //-------------------------------
 //  Draw flask A (bubbles)
 //-------------------------------
 drawflaska()
-    // TODO bubbles (setupflask in GAMEBG, mid list)
-    :
+    XCO = blockxco
+    YCO = Ay
+    setupflask.state = state
+    setupflask.potion = potion
+    // in gamebg
+    SETUPFLASK()
+    addmid.type = UseLay
+    addmid.char = 0
+    : ADDMIDEZO()
 end
 
 //-------------------------------
@@ -1791,48 +1815,55 @@ compare()
 end
 /*
 
-*-------------------------------
-*
-*  Get initial state of object
-*
-*  In: BlueType, BlueSpec, Y
-*
-*  Return cs if it matters, else cc
-*
-*-------------------------------
-GETINITOBJ
- lda (BlueType),y
- and #idmask ;get objid PORT: objid
+*/
+//-------------------------------
+//
+//  Get initial state of object
+//
+//  In: getinitobj.y (block in the screen at blue)
+//
+//  Out: getinitobj.ok if it matters, then getinitobj.state (and getinitobj.potion for a flask)
+//
+//-------------------------------
+GETINITOBJ()
+    getinitobj.id = BLUETYPE[blue + getinitobj.y]:i
+    : getinitobj1()
+end
 
-getinitobj1
- cmp #gate
- beq :okgate
- cmp #loose
- beq :okloose
- cmp #flask
- beq :okflask
- bne :skip ;if it isn't a gadget, leave it alone
+getinitobj1()
+    getinitobj.ok = 1
+    tmp0 = getinitobj.id == gate
+    tmp0 ? : getinitobj1.okgate()
+    tmp0 = getinitobj.id == loose
+    tmp0 ? : getinitobj1.okloose()
+    tmp0 = getinitobj.id == flask
+    tmp0 ? : getinitobj1.okflask()
+    // if it isn't a gadget, leave it alone
+    getinitobj.ok = 0
+    :
+end
 
-:okgate lda (BlueSpec),y ;1=gate up, 2=gate down, etc.
- tax
- lda initsettings-1,x
- sec
- rts
+// 1=gate up, 2=gate down, etc.
+getinitobj1.okgate()
+    getinitobj.state = BLUESPEC[blue + getinitobj.y]:i
+    getinitobj.state = initsettings[getinitobj.state + -1]:i
+    :
+end
 
-:okloose lda #0 ;loose floor
- rts
+// loose floor
+getinitobj1.okloose()
+    getinitobj.state = 0
+    :
+end
 
-:okflask lda (BlueSpec),y
- asl
- asl
- asl
- asl
- asl ;5x
- sec
- rts
-
-:skip clc
-]rts rts
+// PORT: the level file holds the potion # in the low bits; the original shifted it into the type field (5x asl),
+// so the type is the stored value mod 8 and the bubble frame starts at 0
+getinitobj1.okflask()
+    getinitobj.potion = BLUESPEC[blue + getinitobj.y]:i % 8
+    getinitobj.state = 0
+    :
+end
+/*
 
 */
 //-------------------------------
