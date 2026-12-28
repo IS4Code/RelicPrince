@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <LangVersion>12</LangVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RelicEngine\RelicEngine.csproj" />
+    <ProjectReference Include="..\..\RelicEngine.Sdl\RelicEngine.Sdl.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Data\Images\*" LogicalName="Data/Images/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Data\Levels\*" LogicalName="Data/Levels/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Data\Music\*" LogicalName="Data/Music/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Source\*.S" LogicalName="Source/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
